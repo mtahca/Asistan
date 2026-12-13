@@ -119,3 +119,51 @@ class AppleSTT:
         except Exception:
             try: self.proc.kill()
             except Exception: pass
+
+
+class GeminiSTT:
+    """Experimental transcription of a completed local VAD segment, without conversation context."""
+    model = "gemini-transcribe-live-1"
+
+    def __init__(self, key, np):
+        if not key:
+            raise SpeechError("Gemini API anahtarı eksik.")
+        self.key, self.np = key, np
+
+    def check(self):
+        self._request(None)
+
+    def transcribe(self, audio):
+        return self._request(audio)
+
+    def _request(self, audio):
+        import base64
+        import time
+        from gemini_live import GeminiConnection, wait_for_setup
+        connection = GeminiConnection(self.key)
+        try:
+            connection.send(dict(setup=dict(model="models/" + self.model,
+                generationConfig=dict(responseModalities=["TEXT"]),
+                inputAudioTranscription=dict(languageCodes=["tr-TR"]))))
+            wait_for_setup(connection)
+            if audio is None:
+                return ""
+            pcm = (self.np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes()
+            for start in range(0, len(pcm), 3200):
+                data = base64.b64encode(pcm[start:start+3200]).decode("ascii")
+                connection.send(dict(realtimeInput=dict(audio=dict(data=data, mimeType="audio/pcm;rate=16000"))))
+            connection.send(dict(realtimeInput=dict(audioStreamEnd=True)))
+            deadline = time.monotonic() + 8
+            parts = []
+            while time.monotonic() < deadline:
+                message = connection.recv(timeout=0.2) or {}
+                content = message.get("serverContent") or {}
+                final = content.get("inputTranscription") or {}
+                if final.get("text"):
+                    parts.append(final["text"])
+                    deadline = time.monotonic() + 1
+                if content.get("turnComplete"):
+                    break
+            return "".join(parts).strip()
+        finally:
+            connection.close()

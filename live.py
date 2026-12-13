@@ -583,6 +583,7 @@ class LiveCall:
             raw=base64.b64decode(event.get('delta',''),validate=True)
             if not self.first_output and raw and self.agent.np.abs(self.agent.np.frombuffer(raw,dtype='<i2').astype('int32')).max()>50:
                 self.first_output=True
+                self.s.first_ms=round((time.monotonic()-self.greeting_sent_at)*1000)
                 elapsed=time.monotonic()-self.greeting_sent_at if self.greeting_sent_at is not None else 0
                 self.agent.emit('live_status',self.s.id,text=f'İlk konuşma sesi geldi: {elapsed:.2f} sn')
         elif kind=='session.instructions.appended' and self.greeting_id is not None and event.get('client_event_id')==self.greeting_id:

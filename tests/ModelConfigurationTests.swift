@@ -66,6 +66,11 @@ import Foundation
         check(BetaModelChoice.modelKey("google") == "GEMINI_MODEL")
         check(try BetaModelChoice.parse("google:gemini-3.8-flash").providerTitle == "Google Gemini")
         check(try BetaModelChoice.parse("openai:gpt-6.2-sol").provider == "openai")
+        var backup = google
+        backup["LIVE_FALLBACK"] = "gpt-live"
+        check(try BetaModelConfiguration.requiredProviders(in: backup) == ["google", "openai"])
+        check(try BetaModelConfiguration.speechBackend(in: ["STT_BACKEND":"faster"]) == "mlx")
+        check(try BetaModelConfiguration.requiredProviders(in: ["VOICE_MODE":"local","STT_BACKEND":"transcribe","LLM_PROVIDER":"openai"]) == ["google","openai"])
         let mixedGoogle = ["LLM_PROVIDER":"anthropic","SUMMARY_PROVIDER":"google"]
         check(try BetaModelConfiguration.choices(in: mixedGoogle).summary.model == "gemini-3.5-flash-lite")
         check(try BetaModelConfiguration.requiredProviders(in: mixedGoogle) == ["anthropic","google"])
@@ -90,7 +95,7 @@ import Foundation
         check(BetaModelConfiguration.geminiModelTitle(in: ["GEMINI_LIVE_MODEL":"gemini-3.1-flash-live-preview"]) == "Gemini 4 Live")
         check(BetaModelConfiguration.geminiModels.count == 2)
         check(try BetaModelConfiguration.geminiModel(in: ["GEMINI_LIVE_MODEL":"gemini-3.8-live"]) == "gemini-3.8-live")
-        check(BetaModelConfiguration.transcriptionID(in: ["STT_BACKEND":"faster", "WHISPER_MODEL":"small"]) == "faster|small")
+        check(BetaModelConfiguration.transcriptionID(in: ["STT_BACKEND":"faster", "WHISPER_MODEL":"small"]) == "mlx|" + BetaModelConfiguration.turbo)
         check(BetaModelConfiguration.transcriptionID(in: ["STT_BACKEND":"apple"]) == "apple|")
         check(BetaModelConfiguration.transcriptionID(in: ["STT_BACKEND":"deepgram"]) == "deepgram|")
         check(BetaModelConfiguration.liveVoices.count == 38)

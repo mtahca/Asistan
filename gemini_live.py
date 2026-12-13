@@ -119,10 +119,10 @@ class GeminiConnection:
             diagnose(f'Gemini gönderimi başarısız: {type(e).__name__}: {e}')
         raise LiveError('Gemini Live bağlantısına veri gönderilemedi.')
 
-    def recv(self):
+    def recv(self, timeout=SOCKET_TIMEOUT_S):
         try:
             if self.pump:
-                raw = self.pump.recv(SOCKET_TIMEOUT_S)
+                raw = self.pump.recv(timeout)
                 if raw is None: return None
             else: raw = self.ws.recv()
             if not raw: raise LiveError('Gemini Live bağlantısı kapandı.')
@@ -210,6 +210,8 @@ class GeminiCall:
         self.greeting_sent_at = None; self.first_output = False
         self.last_caption = 0.0; self.caption_dirty = False; self.tokens = 0
         self.gate = NoiseGate(agent.np, floor=getattr(agent, 'live_threshold', 0.00225))
+        self.setup_failed = False
+        self.input_seconds = self.output_seconds = 0.0
         self.tools = True; self.answers = queue.Queue()
 
     def capture(self, indata, frames, time_info, status):
@@ -277,9 +279,11 @@ class GeminiCall:
         for part in (content.get('modelTurn') or {}).get('parts') or []:
             data = (part.get('inlineData') or {}).get('data') if isinstance(part, dict) else None
             if data:
+                self.output_seconds += len(base64.b64decode(data)) / (2 * OUTPUT_RATE)
                 self.player.push(data)
                 if not self.first_output and self.greeting_sent_at is not None:
                     self.first_output = True
+                    self.s.first_ms = round((time.monotonic() - self.greeting_sent_at)*1000)
                     self.agent.emit('live_status', self.s.id, text=f'İlk konuşma sesi geldi: {time.monotonic() - self.greeting_sent_at:.2f} sn')
         heard = (content.get('inputTranscription') or {}).get('text')
         if isinstance(heard, str) and self.transcript.add('Arayan', heard):
@@ -365,7 +369,11 @@ class GeminiCall:
 
     def run(self):
         sd = self.agent.sd
-        if not self.open_session(): return
+        try:
+            if not self.open_session(): return
+        except LiveError:
+            self.setup_failed = True
+            raise
         inp = sd.InputStream(device=self.agent.in_idx, channels=2, samplerate=INPUT_RATE, blocksize=480, dtype='float32', callback=self.capture)
         out = sd.OutputStream(device=self.agent.out_idx, channels=2, samplerate=OUTPUT_RATE, blocksize=720, dtype='float32', callback=self.player.callback)
         self.streams += [inp, out]
@@ -393,6 +401,7 @@ class GeminiCall:
                 rms = float(np.sqrt(np.mean(frame * frame)))
                 for piece in self.gate.process(frame, rms)[0]:
                     pcm = (np.clip(piece, -1, 1) * 32767).astype('<i2').tobytes()
+                    self.input_seconds += len(pcm) / (2 * INPUT_RATE)
                     self.connection.send(dict(realtimeInput=dict(audio=dict(data=base64.b64encode(pcm).decode('ascii'),
                                                                             mimeType=f'audio/pcm;rate={INPUT_RATE}'))), drop_on_timeout=True)
             except queue.Empty:

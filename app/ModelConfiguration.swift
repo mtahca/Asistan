@@ -13,8 +13,8 @@ struct BetaModelChoice: Equatable {
     }
     var display: String { Self.options.first { $0.choice == self }?.title ?? model }
     static let options: [(title: String, choice: BetaModelChoice)] = [
-        ("Claude Haiku 5.5 · hızlı", Self(provider: "anthropic", model: "claude-haiku-5-5")),
         ("Gemini 3.5 Flash-Lite · hızlı", Self(provider: "google", model: "gemini-3.5-flash-lite")),
+        ("Claude Haiku 5.5 · hızlı", Self(provider: "anthropic", model: "claude-haiku-5-5")),
         ("Gemini 4 Hydrogen · özet için", Self(provider: "google", model: "gemini-4-hydrogen")),
         ("Gemini 3.8 Flash", Self(provider: "google", model: "gemini-3.8-flash")),
         ("Claude Sonnet 5.5 · ayrıntılı", Self(provider: "anthropic", model: "claude-sonnet-5-5")),
@@ -60,14 +60,13 @@ struct BetaModelConfiguration {
     static let turbo = "mlx-community/whisper-large-v3-turbo"
     static let transcriptionOptions = [
         ("Whisper Large v3 Turbo · Apple GPU", "mlx|" + turbo),
-        ("Whisper Small · CPU, düşük bellek", "faster|small"),
+        ("Gemini Transcribe Live 1 · deneysel", "transcribe|"),
         ("Apple Dikte · Türkçe", "apple|"),
         ("Deepgram Nova-3 · Türkçe, bulut", "deepgram|")
     ]
     static func transcriptionID(in values: [String: String]) -> String {
         switch values["STT_BACKEND"] {
-        case "apple", "deepgram": return (values["STT_BACKEND"] ?? "") + "|"
-        case "faster": return "faster|small"
+        case "apple", "deepgram", "transcribe": return (values["STT_BACKEND"] ?? "") + "|"
         default: return "mlx|" + turbo
         }
     }
@@ -89,10 +88,11 @@ struct BetaModelConfiguration {
         guard voiceModes.contains(mode) else { throw invalid("Ses modu geçersiz.") }
         return mode
     }
-    /// Speech-to-text in local mode: "mlx" and "faster" run Whisper, "deepgram" is Deepgram Nova-3, "apple" is macOS dictation.
-    static let speechBackends = ["mlx", "faster", "deepgram", "apple"]
+    /// Legacy CPU selections fall back to Turbo.
+    static let speechBackends = ["mlx", "transcribe", "deepgram", "apple"]
     static func speechBackend(in values: [String: String]) throws -> String {
         let backend = values["STT_BACKEND"].flatMap { $0.isEmpty ? nil : $0 } ?? "mlx"
+        if backend == "faster" { return "mlx" }
         guard speechBackends.contains(backend) else { throw invalid("Konuşma tanıma seçimi geçersiz.") }
         return backend
     }
@@ -100,16 +100,20 @@ struct BetaModelConfiguration {
         ["openai": "OpenAI", "anthropic": "Anthropic", "deepgram": "Deepgram", "google": "Google Gemini"][provider] ?? provider
     }
     static func requiredProviders(in values: [String: String]) throws -> [String] {
-        let selected = try choices(in: values)
+        let selected = try choices(in: values.isEmpty ? ["LLM_PROVIDER":"google"] : values)
         var providers = Set([selected.conversation.provider, selected.summary.provider])
         switch try voiceMode(in: values) {
         case "gpt-live": _ = try liveVoice(in: values); providers.insert("openai")
         case "gemini-live": _ = try geminiVoice(in: values); _ = try geminiModel(in: values); providers.insert("google")
-        default: if try speechBackend(in: values) == "deepgram" { providers.insert("deepgram") }
+            if values["LIVE_FALLBACK"] == "gpt-live" { _ = try liveVoice(in: values); providers.insert("openai") }
+        default:
+            let backend = try speechBackend(in: values)
+            if backend == "deepgram" { providers.insert("deepgram") }
+            if backend == "transcribe" { providers.insert("google") }
         }
         return providers.sorted()
     }
-    static let editableKeys: Set<String> = ["VOICE_MODE", "GPT_LIVE_VOICE", "GEMINI_LIVE_VOICE", "GEMINI_LIVE_MODEL", "OWNER_NAME", "LLM_PROVIDER", "CLAUDE_MODEL", "OPENAI_MODEL", "GEMINI_MODEL", "SUMMARY_PROVIDER", "SUMMARY_MODEL", "WHISPER_MODEL", "STT_BACKEND", "TTS_SPEED", "LIVE_NOISE_GATE"]
+    static let editableKeys: Set<String> = ["VOICE_MODE", "GPT_LIVE_VOICE", "GEMINI_LIVE_VOICE", "GEMINI_LIVE_MODEL", "OWNER_NAME", "LLM_PROVIDER", "CLAUDE_MODEL", "OPENAI_MODEL", "GEMINI_MODEL", "SUMMARY_PROVIDER", "SUMMARY_MODEL", "WHISPER_MODEL", "STT_BACKEND", "TTS_SPEED", "LIVE_NOISE_GATE", "LIVE_FALLBACK", "REVIEW_SUMMARY"]
     static let credentialKeys = ["anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "deepgram": "DEEPGRAM_API_KEY", "google": "GEMINI_API_KEY"]
     static func invalid(_ text: String) -> NSError {
         NSError(domain: "Asistan", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
@@ -154,6 +158,8 @@ struct BetaModelConfiguration {
               changes.values.allSatisfy({ !$0.contains("\n") && !$0.contains("\r") && !$0.contains("\0") }) else {
             throw NSError(domain: "Asistan", code: 1, userInfo: [NSLocalizedDescriptionKey: "Geçersiz model ayarı."])
         }
+        if let value = changes["LIVE_FALLBACK"], !["off","gpt-live"].contains(value) { throw invalid("Yedek ses seçimi geçersiz.") }
+        if let value = changes["REVIEW_SUMMARY"], !["off","on"].contains(value) { throw invalid("Özet kontrolü geçersiz.") }
         if let model = changes["GEMINI_MODEL"] { _ = try BetaModelChoice.checked(provider: "google", model: model) }
         if let voice = changes["GPT_LIVE_VOICE"] { _ = try liveVoice(in: ["GPT_LIVE_VOICE": voice]) }
         if let voice = changes["GEMINI_LIVE_VOICE"] { _ = try geminiVoice(in: ["GEMINI_LIVE_VOICE": voice]) }

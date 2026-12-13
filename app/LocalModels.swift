@@ -10,7 +10,7 @@ struct LocalModelEntry: Equatable {
 /// Reads which local speech models are on disk (Hugging Face cache and the Python package) without starting Python.
 enum LocalModels {
     static let package = "ema_lightning"
-    static let speechRepos: Set<String> = ["mlx-community/whisper-large-v3-turbo", "canberkkkkkk/ema-lightning", "Systran/faster-whisper-small"]
+    static let speechRepos: Set<String> = ["mlx-community/whisper-large-v3-turbo", "canberkkkkkk/ema-lightning"]
 
     static func hubDirectory(environment: [String: String] = ProcessInfo.processInfo.environment, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         if let cache = environment["HF_HUB_CACHE"], !cache.isEmpty { return URL(fileURLWithPath: cache) }

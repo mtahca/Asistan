@@ -22,7 +22,7 @@ struct LocalModelsTests {
         let shared = hub.appendingPathComponent("blobs/ab")
         try fm.createDirectory(at: shared, withIntermediateDirectories: true)
         try Data(count: 7000).write(to: shared.appendingPathComponent("hash1"))
-        let linked = hub.appendingPathComponent("models--Systran--faster-whisper-small/blobs")
+        let linked = hub.appendingPathComponent("models--mlx-community--whisper-large-v3-turbo/blobs")
         try fm.createDirectory(at: linked, withIntermediateDirectories: true)
         try fm.createSymbolicLink(atPath: linked.appendingPathComponent("x").path, withDestinationPath: "../../blobs/ab/hash1")
         try fm.createSymbolicLink(atPath: linked.appendingPathComponent("y").path, withDestinationPath: "../../blobs/ab/hash1")
@@ -34,7 +34,7 @@ struct LocalModelsTests {
         check(entries.count == 2)
         let plain = entries.first { $0.repo == "canberkkkkkk/ema-lightning" }!
         check(plain.bytes == 5000 && plain.revision == "0123456789abcdef")
-        check(entries.first { $0.repo == "Systran/faster-whisper-small" }?.bytes == 7000)
+        check(entries.first { $0.repo == "mlx-community/whisper-large-v3-turbo" }?.bytes == 7000)
         check(LocalModels.installed(hub: root.appendingPathComponent("yok")).isEmpty)
 
         check(LocalModels.hubDirectory(environment: ["HF_HUB_CACHE": "/x/hub"], home: root).path == "/x/hub")

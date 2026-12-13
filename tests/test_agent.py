@@ -542,6 +542,59 @@ class BetaTests(unittest.TestCase):
         self.assertEqual(requests[0]['input'],[{'role':'user','content':'Merhaba'}])
         self.assertNotIn('error',out)
 
+    def test_fallback_is_opt_in_and_only_before_audio(self):
+        for setup, enabled, cancelled, expected in [(True,True,False,True),(False,True,False,False),
+                (True,False,False,False),(True,True,True,False)]:
+            a=self.agent(); s=self.session(); a.live_key="test"; a.gemini=("test","gemini-4-live","Kore")
+            def fail():
+                if cancelled: s.stop.set()
+                raise beta.LiveError("setup")
+            primary=SimpleNamespace(model="gemini-4-live",setup_failed=setup,run=fail,close=lambda:None,
+                                    input_seconds=0,output_seconds=0)
+            with patch.object(beta,"VOICE_MODE","gemini-live"), patch("gemini_live.GeminiCall",return_value=primary), \
+                    patch.dict(os.environ,{"LIVE_FALLBACK":"gpt-live" if enabled else "off"}), patch.object(beta,"LiveCall") as backup:
+                backup.return_value.seconds=60
+                backup.return_value.seconds_base=0
+                a.run_session(s)
+                self.assertEqual(backup.called,expected)
+                self.assertEqual(s.fallback,expected)
+                self.assertEqual(a.summaries.qsize(),1)
+                if expected: self.assertAlmostEqual(s.live_usd,0.05)
+
+    def test_voice_stats_are_bounded_and_exclude_call_contents(self):
+        a=self.agent();s=self.session();s.model="gemini-4-live";s.first_ms=725
+        s.transcript=["Arayan: Bu metin özel."]
+        path=beta.BASE/"voice_stats.json"
+        path.write_text(json.dumps([{}]*100))
+        a._queue_summary(s)
+        stats=json.loads(path.read_text())
+        self.assertEqual(len(stats),100)
+        self.assertEqual(stats[-1]["first"],725)
+        for secret in (s.id,"Deneme","özel"):self.assertNotIn(secret,path.read_text())
+
+    def test_second_model_checks_summary_without_replacing_it(self):
+        a=self.agent();s=self.session();s.transcript=["Arayan: Dört yerine dört buçuk."]
+        client=SimpleNamespace(complete=lambda model,*args:model)
+        with patch.object(beta,"SUMMARY_PROVIDER","google"),patch.object(beta,"SUMMARY_MODEL","gemini-3.5-flash-lite"):
+            with patch.dict(os.environ,{"REVIEW_SUMMARY":"off"}):
+                self.assertEqual(a._review(client,s,"Özet"),"Özet")
+            with patch.dict(os.environ,{"REVIEW_SUMMARY":"on"}):
+                self.assertTrue(a._review(client,s,"Özet").endswith("gemini-4-hydrogen"))
+                result=a._review(None,s,"Özet")
+                self.assertTrue(result.startswith("Özet"))
+                self.assertIn("yanıt vermedi",result)
+
+    def test_transcribe_skips_interim_and_closes(self):
+        import speech
+        with patch("gemini_live.GeminiConnection") as factory:
+            c=factory.return_value
+            c.recv.side_effect=[{"setupComplete":{}},{"serverContent":{"interimInputTranscription":{"text":"iki"}}},
+                                {"serverContent":{"inputTranscription":{"text":"dört"},"turnComplete":True}}]
+            stt=speech.GeminiSTT("test",beta.np)
+            self.assertEqual(stt.transcribe(beta.np.zeros(1600)),"dört")
+            self.assertEqual(c.send.call_args_list[0].args[0]["setup"]["model"],"models/gemini-transcribe-live-1")
+            c.close.assert_called_once()
+
     def test_gemini_summary(self):
         a=self.agent(); s=self.session(); s.transcript=['Arayan: Geri arayın.']; a._queue_summary(s)
         def complete(model, system, messages, limit):

@@ -1,4 +1,4 @@
-# Asistan 0.9.4
+# Asistan 0.9.5
 
 macOS menü çubuğunda çalışan yapay zekâ telefon asistanı. iPhone–Mac arama aktarımıyla gelen Telefon/FaceTime ve WhatsApp masaüstü sesli aramalarını karşılar, arayanla Türkçe konuşur ve görüşme notu çıkarır. Görüşmeyi canlı metinden izleyebilir, asistana not gönderebilir, görüşmeyi devralabilir veya sonlandırabilirsiniz. Aynı işleri **Asistan Mobile** ile iPhone'dan da yapabilirsiniz.
 
@@ -79,10 +79,13 @@ Gelen sesli aramada **Asistan ile Cevapla** düğmesine basın. İsterseniz otom
 
 ## Modeller
 
+- **Performans** sekmesinde son 100 görüşme için ilk karşılama gecikmesini, hataları ve canlı ses maliyeti tahminlerini görebilirsiniz. Kore, Marin ve EMA örnekleri kurgu bir sipariş düzeltmesine verilen yanıtlardır. Dinlemek için API gerekmez.
+- **Yedek bağlantı** ayarı açıksa Gemini ilk bağlantıyı kuramadığında görüşme OpenAI üzerinden başlatılır. Başlamış görüşmede sağlayıcı değişmez. İki sağlayıcı ayrı ücretlendirir.
+- **Özet kontrolü** açıksa özet sağlayıcısının ikinci modeli döküm ile özeti karşılaştırır. İlk özet ve düzeltme önerileri ayrı tutulur. İkinci istek ek ücret doğurabilir.
 - **Gemini Live** yeni kurulumlarda Gemini 4 Live ve Kore sesini kullanır. Kayıtlı Gemini 3.8 Live tercihi korunur. Görüşme sesi Google’a gider.
-- **Yerel ses** için Whisper Turbo, Whisper Small veya Apple Dikte ile sesi Mac’te yazıya çevirebilirsiniz. Deepgram seçerseniz ses buluta gider. Metin modeli yanıtı üretir, EMA Lightning Mac’te seslendirir.
+- **Yerel ses** için Whisper Turbo veya Apple Dikte ile sesi Mac’te yazıya çevirebilirsiniz. Deepgram veya deneysel Gemini Transcribe Live 1 seçerseniz ses buluta gider. Metin modeli yanıtı üretir, EMA Lightning Mac’te seslendirir.
 - **GPT-Live 1.1:** Ses OpenAI'ye gönderilir; gelen ses aynı ses hattında çalınır. Arka plan ve özet modeli ayrı seçilebilir.
-- **Görüşme ve özet** için Gemini 3.5 Flash-Lite, Claude Haiku 5.5, Sonnet 5.5, GPT-6 Luna ve GPT-6.2 Sol seçilebilir. Özette ayrıca Gemini 3.8 Flash ve 4 Hydrogen bulunur. [Hız denemesi ve Google AI Pro kredisi](MODEL_ONERILERI.md#metin-modelleri)
+- **Görüşme ve özet** için Gemini 3.5 Flash-Lite, Claude Haiku 5.5, Sonnet 5.5, GPT-6 Luna ve GPT-6.2 Sol seçilebilir. Özette ayrıca Gemini 4 Hydrogen bulunur. [Hız denemesi ve Google AI Pro kredisi](MODEL_ONERILERI.md#metin-modelleri)
 - **GPT-Live sesi:** 38 yerleşik ses arasından seçim yapabilirsiniz. Varsayılan ses Marin.
 
 Seçenekler: [MODEL_ONERILERI.md](MODEL_ONERILERI.md).
@@ -111,6 +114,7 @@ Mac ekranlarını örnek verilerle denemek için `bash tests/check-ui.sh` çalı
 
 ## Sürüm geçmişi
 
+- **0.9.5 (41)** — Açılışta GPT-Live yedeği, kritik bilgilerin teyidi, ikinci modelle özet kontrolü, Performans sekmesi ve çevrimdışı ses örnekleri eklendi. Whisper Small yerine Turbo kullanılır.
 - **0.9.4 (40)** — Gemini metin desteği eklendi. Ses ve metin modelleri ayrı seçilebilir. OpenAI anahtarının süresi dolduğunda uygulama yenileme uyarısı verir.
 - **0.9.3 (39)** — Gemini 4 Live, GPT-Live 1.1 ve yedi yeni OpenAI sesi eklendi. Whisper Small işlemcide çalışır. Eski Large v3 tercihi Turbo’ya taşınır. EMA Lightning 1.1.2 ve MLX 0.32.5 kullanılır. Güncelleme denetimi yalnızca Asistan’ın kullandığı ses depolarını kapsar.
 

@@ -113,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let routeQueue = DispatchQueue(label: "com.mtahca.asistan.call-route")
     var routeFallback = (UserDefaults.standard.object(forKey: "routeFallbackDefaultInput") as? Bool) ?? true
     var settingsWindow: SettingsWindow?
+    var performancePane: PerformancePane?
     var historyWindow: HistoryWindowController?
     @objc func showHistory() {
         if historyWindow == nil { historyWindow = HistoryWindowController(app: self) }
@@ -129,6 +130,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let window = SettingsWindow()
             window.add("setup", "Durum ve kurulum", setupController!)
             window.add("models", "Modeller", modelSettings!)
+            let performance = PerformancePane(app: self)
+            performancePane = performance
+            window.add("performance", "Performans", performance)
             window.add("sound", "Ses", soundPrefs!)
             window.add("personal", "Kişiselleştirme", personalization!)
             window.add("mobile", "iPhone ve Odak", mobileSettings!)
@@ -306,7 +310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func modelEnvironment() -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         let values = savedSettings()
-        for (key, fallback) in [("VOICE_MODE", BetaModelConfiguration.defaultVoiceMode), ("LLM_PROVIDER", "anthropic"), ("CLAUDE_MODEL", "claude-haiku-5-5"),
+        for (key, fallback) in [("VOICE_MODE", BetaModelConfiguration.defaultVoiceMode), ("LLM_PROVIDER", values.isEmpty ? "google" : "anthropic"), ("CLAUDE_MODEL", "claude-haiku-5-5"),
                                 ("OPENAI_MODEL", "gpt-6-luna"), ("GEMINI_MODEL", BetaModelChoice.defaultModel("google")), ("SUMMARY_PROVIDER", ""), ("SUMMARY_MODEL", "")] {
             env[key] = values[key] ?? fallback
         }
@@ -773,6 +777,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         callFailure = nil
         sessionSource = incoming.source
         sessionID = UUID().uuidString.lowercased()
+        performancePane?.stopSample()
         busy = true; answered = true; tookOver = false; wasCallActive = false; callGoneTicks = 0
         bannerTexts = incoming.texts
         sessionCaller = ""
@@ -896,7 +901,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 appendLiveNote(liveCallerHeading)
             }
         case "live_status": logLine("GPT-Live: " + text)
-        case "live_notice": logLine("GPT-Live: " + text); appendLiveNote(text)
+        case "live_notice": logLine("Canlı ses: " + text); appendLiveNote(text)
         case "live_transcript":
             if let rows = event["rows"] as? [[String: Any]] {
                 liveRows = rows

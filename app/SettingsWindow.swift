@@ -63,7 +63,11 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTabViewDelegate {
         prepared.insert(id); pane.prepare()
     }
     func tabView(_ tabView: NSTabView, didSelect tabViewItem: NSTabViewItem?) {
-        if let id = tabViewItem?.identifier as? String { prepareIfNeeded(id) }
+        if let id = tabViewItem?.identifier as? String {
+            if id != "performance" { (panes["performance"] as? PerformancePane)?.stopSample() }
+            if id == "performance" { prepared.remove(id) }
+            prepareIfNeeded(id)
+        }
     }
     func windowWillClose(_ notification: Notification) {
         prepared.removeAll()

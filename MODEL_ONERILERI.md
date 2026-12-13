@@ -1,6 +1,6 @@
 # Model seçenekleri
 
-Bu belge uygulamadaki seçenekleri açıklar; modellerin Türkçe görüşmelerde birbirine üstünlüğünü gösteren bir ölçüm değildir. Hesap erişimini Kurulum ve durum ekranından kontrol edin.
+Öneriler kısa Türkçe denemelere dayanır. Gerçek hat ve konuşmacı sonuçları değiştirebilir. Hesap erişimini Kurulum ve durum ekranından kontrol edin.
 
 ## Ses modları
 
@@ -10,7 +10,8 @@ Bu belge uygulamadaki seçenekleri açıklar; modellerin Türkçe görüşmelerd
 | Daha önce ayarlanmış Gemini görüşmeleri | 3.8 Live seçiminiz korunur. 4 Live’ı aynı sesle karşılaştırabilirsiniz. | Google |
 | OpenAI ile eşzamanlı dinleme ve konuşma | [GPT-Live 1.1](https://developers.openai.com/api/docs/models/gpt-live-1.1), Marin veya Cedar | OpenAI |
 | Mac’te konuşma tanıma ve seslendirme | Whisper Large v3 Turbo ve [EMA Lightning](https://huggingface.co/canberkkkkkk/ema-lightning) | Mac |
-| Daha az bellekle konuşma tanıma | [Whisper Small](https://huggingface.co/Systran/faster-whisper-small) işlemcide 8 bit çalışır. macOS 26 ve sonrasında Apple Dikte de kullanılabilir. | Mac |
+| Hızlı yerel yazıya çevirme | macOS 26 ve sonrasında Apple Dikte kullanılabilir. | Mac |
+| Deneysel yazıya çevirme | [Gemini Transcribe Live 1](https://aistudio.google.com/docs/live-api/live-transcribe) her konuşma parçasını Türkçe olarak çözümler. Gürültüde isim ve aciliyet bilgilerini teyit edin. | Google |
 | Bulutta Türkçe konuşma tanıma ve Mac’te seslendirme | [Deepgram Nova-3](https://developers.deepgram.com/docs/models-languages-overview) ve EMA Lightning | Deepgram ve Mac |
 
 Yerel ses modunda da yanıt ve özet için metin seçilen sağlayıcıya gider. Çevrimiçi ses modlarında ilk kurulumda yerel modeller indirilmez. Yerel modelleri kurulum ekranından ayrıca kurabilirsiniz.
@@ -21,16 +22,15 @@ Yerel ses modunda da yanıt ve özet için metin seçilen sağlayıcıya gider. 
 
 Yerel seste görüşme modeli arayana yanıt verir. Live modunda sesli yanıtı Live modeli üretir. Arka plan modelini değiştirmek Live sesinin hızını doğrudan değiştirmez. Özet için ayrı bir model seçebilirsiniz.
 
-| Model | İlk metne kadar ortanca süre | Başarılı deneme | Tek özet denemesi |
-|---|---:|---:|---:|
-| Gemini 3.5 Flash-Lite | 594 ms | 3/3 | 732 ms |
-| Claude Haiku 5.5 | 817 ms | 3/3 | 1.062 ms |
-| Gemini 4 Hydrogen | 4.244 ms | 1/3 | Bağlantı hatası |
-| Gemini 3.8 Flash | — | 0/3 | 7.889 ms |
+Görüşmenin arka planında ve özette Gemini 3.5 Flash-Lite önerilir. Alternatifler Claude Haiku 5.5, Claude Sonnet 5.5, GPT-6 Luna ve GPT-6.2 Sol. Özette Gemini 4 Hydrogen da seçilebilir. Eski Gemini 3.8 tercihleri kayıtlıysa korunur.
 
-13 Aralık 2026 tarihli kısa denemede üç kurgusal Türkçe mesaj ve bir özet kullanıldı. Ölçümler ses işlemeyi kapsamıyor. Flash-Lite bir saat değişikliğini kesinleşmiş gibi aktardı. Haiku geri dönüş sözü verdi. Ardından görüşme talimatları güncellendi. Hydrogen ve 3.8 Flash yalnızca özet menüsünde sunuluyor.
+İkinci kontrol aynı sağlayıcının farklı bir modelini kullanır. Google’da Hydrogen, OpenAI’da GPT-6.2 Sol, Anthropic’te Sonnet 5.5 kullanılır. Zaten bu model seçilmişse sırasıyla Flash-Lite, Luna ve Haiku 5.5 devreye girer. Bu işlem sesi tekrar dinlemez. Dökümdeki hatalar özete de geçebilir.
 
-Diğer seçenekler Claude Sonnet 5.5, GPT-6 Luna ve GPT-6.2 Sol. Yeni kurulumlarda Haiku 5.5 seçilir. Google metin modeli belirtilmezse Flash-Lite kullanılır. Eski kayıtlı seçimler korunur.
+### Ses ölçümleri
+
+13 Aralık 2026 tarihinde aynı beş yapay Türkçe kayıttan sonra ilk belirgin yanıt sesinin geliş süresi Gemini 4 Live için ortanca 1.076 ms, GPT-Live 1.1 için 1.158 ms ölçüldü. Uygulamadaki Performans sekmesi ise karşılama isteğinden ilk sesin gelişine kadar olan süreyi gösterir.
+
+Performans kaydı son 100 görüşmeyi yerel voice_stats.json dosyasında tutar. İsim, telefon, ses veya döküm içermez. [Gemini](https://aistudio.google.com/docs/pricing) için gönderilen ses dakikası 0,005 USD, alınan ses dakikası 0,018 USD, [GPT-Live](https://developers.openai.com/api/docs/models/gpt-live-1.1) için bildirilen süre dakikada 0,05 USD ile tahmin edilir. Metin, bağlam, özet ve ek hizmetler dahil değildir. Güncel tutarı sağlayıcınızdan doğrulayın.
 
 ### Google AI Pro
 

@@ -18,8 +18,7 @@ from pathlib import Path
 
 PACKAGE = 'ema-lightning'
 # Never query or update unrelated models in the user's shared Hugging Face cache.
-SPEECH_REPOS = frozenset(('canberkkkkkk/ema-lightning', 'mlx-community/whisper-large-v3-turbo',
-                          'Systran/faster-whisper-small'))
+SPEECH_REPOS = frozenset(('canberkkkkkk/ema-lightning', 'mlx-community/whisper-large-v3-turbo'))
 PYPI_URL = 'https://pypi.org/pypi/%s/json' % PACKAGE
 HF_API = 'https://huggingface.co/api/models/%s'
 
@@ -116,16 +115,9 @@ def verify():
     audio = np.asarray(speech.audio, dtype=np.float32).reshape(-1)
     if not audio.size or not np.isfinite(audio).all() or not np.any(audio):
         raise RuntimeError('EMA geçerli ses üretemedi.')
-    if agent.STT_BACKEND == 'faster':
-        from faster_whisper import WhisperModel
-        model = WhisperModel(agent.WHISPER_MODEL, device='cpu', compute_type='int8')
-        segments, _ = model.transcribe(audio, language='tr', beam_size=1, condition_on_previous_text=False)
-        text = ' '.join(s.text for s in segments)
-    else:
-        import mlx_whisper
-        repo = agent.WHISPER_MODEL if agent.STT_BACKEND == 'mlx' else 'mlx-community/whisper-large-v3-turbo'
-        text = mlx_whisper.transcribe(audio, path_or_hf_repo=repo, language='tr',
-                                      temperature=0.0, condition_on_previous_text=False, verbose=None)['text']
+    import mlx_whisper
+    text = mlx_whisper.transcribe(audio, path_or_hf_repo='mlx-community/whisper-large-v3-turbo',
+                                   language='tr', temperature=0.0, condition_on_previous_text=False, verbose=None)['text']
     if not text.strip():
         raise RuntimeError('Whisper test sesini yazıya çeviremedi.')
     print('Konuşma tanıma ve ses üretimi doğrulandı.')
@@ -145,8 +137,7 @@ def install_package(uv, python, spec):
 def snapshot(repo):
     from huggingface_hub import snapshot_download
     patterns = {'canberkkkkkk/ema-lightning': ['ema.pt', 'decoder.pt', 'config.json'],
-                'mlx-community/whisper-large-v3-turbo': ['config.json', 'weights.safetensors'],
-                'Systran/faster-whisper-small': ['config.json', 'model.bin', 'tokenizer.json', 'vocabulary.txt']}
+                'mlx-community/whisper-large-v3-turbo': ['config.json', 'weights.safetensors']}
     snapshot_download(repo_id=repo, revision='main', allow_patterns=patterns[repo])
 
 

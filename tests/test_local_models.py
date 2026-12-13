@@ -24,7 +24,7 @@ class LocalModelsTest(unittest.TestCase):
     def test_shared_cache_excludes_other_models(self):
         with tempfile.TemporaryDirectory() as tmp:
             hub = make_hub(tmp, {'Systran/faster-whisper-small': 'abc', 'other/unrelated': 'xyz'})
-            self.assertEqual(lm.cached_repos(hub), ['Systran/faster-whisper-small'])
+            self.assertEqual(lm.cached_repos(hub), [])
 
     def test_pip_fallback_for_older_install(self):
         with patch.object(lm.subprocess, 'run') as run:
