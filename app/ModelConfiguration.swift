@@ -4,15 +4,22 @@ struct BetaModelChoice: Equatable {
     let provider: String
     let model: String
     var selection: String { provider + ":" + model }
-    var providerTitle: String { provider == "openai" ? "OpenAI" : "Anthropic" }
+    var providerTitle: String { BetaModelConfiguration.providerTitle(provider) }
+    static func modelKey(_ provider: String) -> String {
+        ["openai": "OPENAI_MODEL", "google": "GEMINI_MODEL"][provider] ?? "CLAUDE_MODEL"
+    }
+    static func defaultModel(_ provider: String) -> String {
+        ["openai": "gpt-6-luna", "google": "gemini-3.5-flash-lite"][provider] ?? "claude-haiku-5-5"
+    }
     var display: String { Self.options.first { $0.choice == self }?.title ?? model }
     static let options: [(title: String, choice: BetaModelChoice)] = [
-        ("Claude Haiku 4.5 — hızlı", Self(provider: "anthropic", model: "claude-haiku-4-5")),
-        ("Claude Haiku 5.5 — hızlı, düşünme kapalı", Self(provider: "anthropic", model: "claude-haiku-5-5")),
-        ("Claude Sonnet 5.5 — daha güçlü", Self(provider: "anthropic", model: "claude-sonnet-5-5")),
-        ("OpenAI GPT-6 Luna — hızlı ve ekonomik", Self(provider: "openai", model: "gpt-6-luna")),
-        ("OpenAI GPT-6 Sol — düşünme kapalı", Self(provider: "openai", model: "gpt-6-sol")),
-        ("OpenAI GPT-6.1 Sol — daha kapsamlı", Self(provider: "openai", model: "gpt-6.1-sol"))
+        ("Claude Haiku 5.5 · hızlı", Self(provider: "anthropic", model: "claude-haiku-5-5")),
+        ("Gemini 3.5 Flash-Lite · hızlı", Self(provider: "google", model: "gemini-3.5-flash-lite")),
+        ("Gemini 4 Hydrogen · özet için", Self(provider: "google", model: "gemini-4-hydrogen")),
+        ("Gemini 3.8 Flash", Self(provider: "google", model: "gemini-3.8-flash")),
+        ("Claude Sonnet 5.5 · ayrıntılı", Self(provider: "anthropic", model: "claude-sonnet-5-5")),
+        ("OpenAI GPT-6 Luna · ekonomik", Self(provider: "openai", model: "gpt-6-luna")),
+        ("OpenAI GPT-6.2 Sol · ayrıntılı", Self(provider: "openai", model: "gpt-6.2-sol"))
     ]
     static func parse(_ selection: String) throws -> Self {
         let parts = selection.split(separator: ":", maxSplits: 1).map(String.init)
@@ -22,7 +29,8 @@ struct BetaModelChoice: Equatable {
     static func checked(provider: String, model: String) throws -> Self {
         let choice = Self(provider: provider, model: model)
         guard (provider == "anthropic" && model.hasPrefix("claude-")) ||
-              (provider == "openai" && options.contains(where: { $0.choice == choice })) else {
+              (provider == "openai" && ["gpt-6-sol", "gpt-6.1-sol"].contains(model)) ||
+              options.contains(where: { $0.choice == choice }) else {
             throw BetaModelConfiguration.invalid("Model ve sağlayıcı eşleşmiyor. Model seçimini kontrol edin.")
         }
         return choice
@@ -101,18 +109,18 @@ struct BetaModelConfiguration {
         }
         return providers.sorted()
     }
-    static let editableKeys: Set<String> = ["VOICE_MODE", "GPT_LIVE_VOICE", "GEMINI_LIVE_VOICE", "GEMINI_LIVE_MODEL", "OWNER_NAME", "LLM_PROVIDER", "CLAUDE_MODEL", "OPENAI_MODEL", "SUMMARY_PROVIDER", "SUMMARY_MODEL", "WHISPER_MODEL", "STT_BACKEND", "TTS_SPEED", "LIVE_NOISE_GATE"]
+    static let editableKeys: Set<String> = ["VOICE_MODE", "GPT_LIVE_VOICE", "GEMINI_LIVE_VOICE", "GEMINI_LIVE_MODEL", "OWNER_NAME", "LLM_PROVIDER", "CLAUDE_MODEL", "OPENAI_MODEL", "GEMINI_MODEL", "SUMMARY_PROVIDER", "SUMMARY_MODEL", "WHISPER_MODEL", "STT_BACKEND", "TTS_SPEED", "LIVE_NOISE_GATE"]
     static let credentialKeys = ["anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "deepgram": "DEEPGRAM_API_KEY", "google": "GEMINI_API_KEY"]
     static func invalid(_ text: String) -> NSError {
         NSError(domain: "Asistan", code: 1, userInfo: [NSLocalizedDescriptionKey: text])
     }
     static func choices(in values: [String: String]) throws -> (conversation: BetaModelChoice, summary: BetaModelChoice) {
         let provider = values["LLM_PROVIDER"].flatMap { $0.isEmpty ? nil : $0 } ?? "anthropic"
-        let modelKey = provider == "openai" ? "OPENAI_MODEL" : "CLAUDE_MODEL"
-        let defaultModel = provider == "openai" ? "gpt-6-luna" : "claude-haiku-4-5"
+        let modelKey = BetaModelChoice.modelKey(provider)
+        let defaultModel = BetaModelChoice.defaultModel(provider)
         let conversation = try BetaModelChoice.checked(provider: provider, model: values[modelKey].flatMap { $0.isEmpty ? nil : $0 } ?? defaultModel)
         let summaryProvider = values["SUMMARY_PROVIDER"].flatMap { $0.isEmpty ? nil : $0 } ?? provider
-        let summaryDefault = summaryProvider == provider ? conversation.model : (summaryProvider == "openai" ? "gpt-6-luna" : "claude-haiku-4-5")
+        let summaryDefault = summaryProvider == provider ? conversation.model : BetaModelChoice.defaultModel(summaryProvider)
         let summary = try BetaModelChoice.checked(provider: summaryProvider, model: values["SUMMARY_MODEL"].flatMap { $0.isEmpty ? nil : $0 } ?? summaryDefault)
         return (conversation, summary)
     }
@@ -146,6 +154,7 @@ struct BetaModelConfiguration {
               changes.values.allSatisfy({ !$0.contains("\n") && !$0.contains("\r") && !$0.contains("\0") }) else {
             throw NSError(domain: "Asistan", code: 1, userInfo: [NSLocalizedDescriptionKey: "Geçersiz model ayarı."])
         }
+        if let model = changes["GEMINI_MODEL"] { _ = try BetaModelChoice.checked(provider: "google", model: model) }
         if let voice = changes["GPT_LIVE_VOICE"] { _ = try liveVoice(in: ["GPT_LIVE_VOICE": voice]) }
         if let voice = changes["GEMINI_LIVE_VOICE"] { _ = try geminiVoice(in: ["GEMINI_LIVE_VOICE": voice]) }
         if let model = changes["GEMINI_LIVE_MODEL"] { _ = try geminiModel(in: ["GEMINI_LIVE_MODEL": model]) }

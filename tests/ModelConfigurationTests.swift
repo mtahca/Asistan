@@ -55,7 +55,21 @@ import Foundation
         let haiku = try BetaModelChoice.parse("anthropic:claude-haiku-5-5")
         check(BetaModelChoice.options.contains { $0.choice == haiku })
         check(try BetaModelConfiguration.choices(in: ["CLAUDE_MODEL": haiku.model]).conversation == haiku)
-        check(try BetaModelConfiguration.choices(in: [:]).conversation.model == "claude-haiku-4-5")
+        check(try BetaModelConfiguration.choices(in: [:]).conversation.model == "claude-haiku-5-5")
+        check(try BetaModelConfiguration.choices(in: ["CLAUDE_MODEL":"claude-haiku-4-5"]).conversation.model == "claude-haiku-4-5")
+        let google = ["LLM_PROVIDER":"google", "GEMINI_MODEL":"gemini-3.5-flash-lite",
+                      "SUMMARY_PROVIDER":"google", "SUMMARY_MODEL":"gemini-4-hydrogen",
+                      "GEMINI_LIVE_MODEL":"gemini-4-live"]
+        check(try BetaModelConfiguration.requiredProviders(in: google) == ["google"])
+        check(try BetaModelConfiguration.choices(in: google).conversation.model == "gemini-3.5-flash-lite")
+        check(try BetaModelConfiguration.choices(in: google).summary.model == "gemini-4-hydrogen")
+        check(BetaModelChoice.modelKey("google") == "GEMINI_MODEL")
+        check(try BetaModelChoice.parse("google:gemini-3.8-flash").providerTitle == "Google Gemini")
+        check(try BetaModelChoice.parse("openai:gpt-6.2-sol").provider == "openai")
+        let mixedGoogle = ["LLM_PROVIDER":"anthropic","SUMMARY_PROVIDER":"google"]
+        check(try BetaModelConfiguration.choices(in: mixedGoogle).summary.model == "gemini-3.5-flash-lite")
+        check(try BetaModelConfiguration.requiredProviders(in: mixedGoogle) == ["anthropic","google"])
+        do { _ = try BetaModelChoice.parse("google:gemini-4-live"); preconditionFailure() } catch { count += 1 }
         check(try BetaModelConfiguration.liveVoice(in: [:]) == "marin")
         let voiceUpdated = try BetaModelConfiguration.updating(keys, with: ["GPT_LIVE_VOICE": "cedar"])
         check(try BetaModelConfiguration.liveVoice(in: BetaModelConfiguration.values(in: voiceUpdated)) == "cedar")

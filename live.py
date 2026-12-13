@@ -248,7 +248,9 @@ class LiveConnection:
         except Exception as e:
             self.close()
             code = getattr(e, 'status_code', None)
-            if code == 401: message = 'OpenAI anahtarı kabul edilmedi.'
+            if code == 401:
+                from llm import openai_auth_message
+                message = openai_auth_message(getattr(e, 'resp_body', None))
             elif code in (403,404): message = 'Hesabın GPT-Live 1.1 erişimi yok.'
             elif code == 429: message = 'GPT-Live kota veya hız sınırı. Hesap kullanımını kontrol edin.'
             elif isinstance(e, LiveError): message = str(e)

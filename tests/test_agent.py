@@ -542,6 +542,18 @@ class BetaTests(unittest.TestCase):
         self.assertEqual(requests[0]['input'],[{'role':'user','content':'Merhaba'}])
         self.assertNotIn('error',out)
 
+    def test_gemini_summary(self):
+        a=self.agent(); s=self.session(); s.transcript=['Arayan: Geri arayın.']; a._queue_summary(s)
+        def complete(model, system, messages, limit):
+            a.shutdown.set()
+            return 'Geri arama istendi.'
+        with patch.object(beta,'SUMMARY_PROVIDER','google'), patch.object(beta,'SUMMARY_MODEL','gemini-3.5-flash-lite'), patch.object(beta,'GeminiText') as client:
+            client.return_value.complete.side_effect=complete
+            a._summary_loop()
+            self.assertEqual(client.return_value.complete.call_args.args[0],'gemini-3.5-flash-lite')
+        self.assertIn('Geri arama istendi.',s.path.read_text())
+        self.assertFalse((beta.BASE/'summary_jobs'/(s.id+'.json')).exists())
+
     def test_openai_summary_keeps_existing_checkpoint_and_retry_behavior(self):
         import httpx
         from llm import OpenAIResponses

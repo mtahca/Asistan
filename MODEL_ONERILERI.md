@@ -19,12 +19,24 @@ Yerel ses modunda da yanıt ve özet için metin seçilen sağlayıcıya gider. 
 
 ## Metin modelleri
 
-| Sağlayıcı | Seçenekler | Uygulamadaki kullanım |
-|---|---|---|
-| Anthropic | Claude Haiku 4.5, Haiku 5.5, Sonnet 5.5 | Görüşme/arka plan ve özet |
-| OpenAI | GPT-6 Luna, GPT-6 Sol, GPT-6.1 Sol | Görüşme/arka plan ve özet |
+Yerel seste görüşme modeli arayana yanıt verir. Live modunda sesli yanıtı Live modeli üretir. Arka plan modelini değiştirmek Live sesinin hızını doğrudan değiştirmez. Özet için ayrı bir model seçebilirsiniz.
 
-Varsayılan Haiku 4.5 seçimi korunur. Haiku 5.5 kısa yanıtlar için düşünme kapalı/düşük effort ile çağrılır. OpenAI Luna/Sol düşünme kapalı, GPT-6.1 Sol düşük düşünmeyle çağrılır. Gereken anahtarları uygulamanın gizli alanlarına girin; sohbette veya Git dosyalarında paylaşmayın.
+| Model | İlk metne kadar ortanca süre | Başarılı deneme | Tek özet denemesi |
+|---|---:|---:|---:|
+| Gemini 3.5 Flash-Lite | 594 ms | 3/3 | 732 ms |
+| Claude Haiku 5.5 | 817 ms | 3/3 | 1.062 ms |
+| Gemini 4 Hydrogen | 4.244 ms | 1/3 | Bağlantı hatası |
+| Gemini 3.8 Flash | — | 0/3 | 7.889 ms |
+
+13 Aralık 2026 tarihli kısa denemede üç kurgusal Türkçe mesaj ve bir özet kullanıldı. Ölçümler ses işlemeyi kapsamıyor. Flash-Lite bir saat değişikliğini kesinleşmiş gibi aktardı. Haiku geri dönüş sözü verdi. Ardından görüşme talimatları güncellendi. Hydrogen ve 3.8 Flash yalnızca özet menüsünde sunuluyor.
+
+Diğer seçenekler Claude Sonnet 5.5, GPT-6 Luna ve GPT-6.2 Sol. Yeni kurulumlarda Haiku 5.5 seçilir. Google metin modeli belirtilmezse Flash-Lite kullanılır. Eski kayıtlı seçimler korunur.
+
+### Google AI Pro
+
+Google API kullanımını tek sağlayıcıda toplamak için Gemini 4 Live, Gemini 3.5 Flash-Lite ve “Görüşme modeliyle aynı” seçeneklerini kullanın. Sesin Mac’te kalması için yerel sesi ve Whisper’ı seçin. Bu durumda metin yine Google’a gönderilir.
+
+[Ücretsiz katmanda](https://ai.google.dev/gemini-api/docs/pricing) kota vardır ve Google verileri ürün geliştirmede kullanabilir. Özel görüşmeler için ücretli katmanın veri koşullarını inceleyin. [Google AI Pro’nun aylık 10 USD geliştirici kredisini](https://developers.google.com/profile/help/benefits) API projesinin bağlı olduğu Cloud Billing hesabına tanımlayın. [Ön ödemeli hesapta](https://developers.google.com/profile/help/faq) bakiye gerekebilir. Kredi bitince ücret doğabilir. Uygulama bakiyeyi göremez ve harcamayı otomatik durdurmaz.
 
 ## GPT-Live sesleri
 

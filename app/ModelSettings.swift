@@ -12,6 +12,7 @@ final class ModelSettingsController: NSObject, SettingsPane {
     var owner: NSTextField!
     var conversation: NSPopUpButton!
     var summary: NSPopUpButton!
+    var modelHint: NSTextField!
     var transcription: NSPopUpButton!
     var speed: NSSlider!
     var speedLabel: NSTextField!
@@ -58,9 +59,15 @@ final class ModelSettingsController: NSObject, SettingsPane {
         fieldLabel("Adına konuştuğu kişi", y: 568)
         owner = NSTextField(frame: NSRect(x: 220, y: 568, width: 356, height: 26)); window.contentView!.addSubview(owner)
         let models = BetaModelChoice.options.map { ($0.title, $0.choice.selection) }
-        fieldLabel("Görüşme / arka plan", y: 522); conversation = popup(y: 522, items: models)
+        fieldLabel("Görüşme / arka plan", y: 522); conversation = popup(y: 522, items: models.filter {
+            !["google:gemini-4-hydrogen", "google:gemini-3.8-flash"].contains($0.1)
+        })
         fieldLabel("Özet modeli", y: 480); summary = popup(y: 480, items: [("Görüşme modeliyle aynı", "")] + models)
-        _ = label("OpenAI için önce Luna’yı deneyin. Sol 6.1 düşünme kullandığı için daha geç yanıt verebilir. Her modelin hesap erişimi ve API ücreti farklıdır.", y: 426)
+        modelHint = label("", y: 426)
+        for menu in [conversation, summary] {
+            menu?.target = self
+            menu?.action = #selector(updateModelHint)
+        }
         speechChoiceLabel = fieldLabel("Konuşmayı yazıya çevirme", y: 392)
         // Item ids are "<STT_BACKEND>|<WHISPER_MODEL>"; Apple and Deepgram keep the saved Whisper model.
         transcription = popup(y: 392, items: BetaModelConfiguration.transcriptionOptions)
@@ -86,12 +93,27 @@ final class ModelSettingsController: NSObject, SettingsPane {
         keyStatus = label("", y: 118, height: 32)
         privacyInfo = label("Anahtarları yalnızca buraya girin; sohbetten paylaşmanız gerekmez. Kaydetme görüşme yokken uygulanır. Metin ve talimatlar seçtiğiniz sağlayıcıya gönderilir; ham ses bu Mac’te işlenir.", y: 72, height: 46)
         feedback = label("", y: 44, height: 28)
+        let credits = NSButton(title: "Google AI Pro kredi koşulları", target: self, action: #selector(showCredits))
+        credits.frame = NSRect(x: 18, y: 10, width: 230, height: 32)
+        window.contentView!.addSubview(credits)
         let save = NSButton(title: "Kaydet ve uygula", target: self, action: #selector(save)); save.bezelStyle = .rounded
         save.frame = NSRect(x: 396, y: 10, width: 180, height: 32); window.contentView!.addSubview(save)
+    }
+    @objc func showCredits() {
+        NSWorkspace.shared.open(URL(string: "https://developers.google.com/profile/help/benefits?hl=tr")!)
     }
     func choose(_ popup: NSPopUpButton, id: String) {
         if let item = popup.itemArray.first(where: { ($0.representedObject as? String) == id }) { popup.select(item) }
         else { popup.addItem(withTitle: id); popup.lastItem?.representedObject = id; popup.select(popup.lastItem) }
+    }
+    @objc func updateModelHint() {
+        let call = conversation.selectedItem?.representedObject as? String ?? ""
+        let note = summary.selectedItem?.representedObject as? String ?? ""
+        if call.hasPrefix("google:") || note.hasPrefix("google:") {
+            modelHint.stringValue = "Google ücretsiz kotada metni ürün geliştirmede kullanabilir. Ücretli projede AI Pro kredisi biterse ek ücret doğabilir."
+        } else {
+            modelHint.stringValue = "Kısa yanıtlar için Haiku 5.5 veya Gemini 3.5 Flash-Lite deneyin. Özet için ayrı model seçebilirsiniz. Gemini modellerinde ücretsiz kota bulunur."
+        }
     }
     @objc func updateMode() {
         let selected = String((mode.selectedItem?.representedObject as? String ?? "local").split(separator: "|").first ?? "local")
@@ -108,7 +130,7 @@ final class ModelSettingsController: NSObject, SettingsPane {
             speechInfo.stringValue = selectedID == "gemini-live|" + BetaModelConfiguration.defaultGeminiModel
                 ? "Gemini 4 Live kısa yanıt süresi için standart modda çalışır. Türkçe görüşmelerde önce bu modeli deneyin."
                 : "Gemini 3.8 Live ile devam edebilirsiniz. Yeni görüşmelerde Gemini 4 Live’ı da deneyebilirsiniz."
-            privacyInfo.stringValue = "Gemini modunda görüşme sesi Google’a gider. Ses yaklaşık $0,02–0,03/dk; arka plan ve özet ayrıca ücretlenir. Gemini anahtarını Google AI Studio’dan alın."
+            privacyInfo.stringValue = "Ses Google’a gider. Google ücretsiz kotada sesi ürün geliştirmede kullanabilir. AI Pro’nun aylık 10 USD kredisini etkinleştirin. Arka plan ve özet ayrı hesaplanır."
         } else if online {
             speechInfo.stringValue = "GPT-Live 1.1 dinler ve konuşur. Genel sorularda seçtiğiniz arka plan modeline başvurabilir."
             privacyInfo.stringValue = "GPT-Live modunda görüşme sesi OpenAI’ye gider. Ses oturumu $0,05/dk; arka plan ve özet ayrıca ücretlenir. Anahtarı buraya girin. Değişiklik görüşme yokken uygulanır."
@@ -144,6 +166,7 @@ final class ModelSettingsController: NSObject, SettingsPane {
             choose(summary, id: (values["SUMMARY_MODEL"] ?? "").isEmpty && (values["SUMMARY_PROVIDER"] ?? "").isEmpty ? "" : choices.summary.selection)
             feedback.stringValue = ""
         } catch { feedback.stringValue = error.localizedDescription }
+        updateModelHint()
         speed.doubleValue = min(1.2, max(0.85, Double(values["TTS_SPEED"] ?? "1") ?? 1)); updateSpeed()
         noiseGate.state = (values["LIVE_NOISE_GATE"] ?? "on").lowercased() == "off" ? .off : .on
         for field in [anthropicKey, openAIKey, deepgramKey, googleKey] { field?.stringValue = "" }; refreshKeys(values)
@@ -166,7 +189,7 @@ final class ModelSettingsController: NSObject, SettingsPane {
                            "SUMMARY_PROVIDER": selectedSummary?.provider ?? "", "SUMMARY_MODEL": selectedSummary?.model ?? "",
                            "WHISPER_MODEL": whisper, "STT_BACKEND": speech[0], "TTS_SPEED": String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), speed.doubleValue),
                            "LIVE_NOISE_GATE": noiseGate.state == .on ? "on" : "off"]
-            changes[selected.provider == "openai" ? "OPENAI_MODEL" : "CLAUDE_MODEL"] = selected.model
+            changes[BetaModelChoice.modelKey(selected.provider)] = selected.model
             var updated = try BetaModelConfiguration.updating(previous, with: changes)
             let credentials = ["ANTHROPIC_API_KEY": anthropicKey, "OPENAI_API_KEY": openAIKey, "DEEPGRAM_API_KEY": deepgramKey, "GEMINI_API_KEY": googleKey]
                 .mapValues { $0!.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.value.isEmpty }

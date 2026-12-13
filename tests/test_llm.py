@@ -21,13 +21,13 @@ class ProviderTests(unittest.TestCase):
         _, summary = model_choices({'SUMMARY_MODEL':'claude-sonnet-5-5'})
         self.assertEqual(summary.model, 'claude-sonnet-5-5')
 
-    def test_haiku_55_can_be_backend_or_separate_summary_without_changing_defaults(self):
+    def test_haiku_55_can_be_backend_or_separate_summary(self):
         choices = model_choices({'CLAUDE_MODEL':'claude-haiku-5-5'})
         self.assertEqual(choices[0], ModelChoice('anthropic', 'claude-haiku-5-5'))
         self.assertEqual(choices[0], choices[1])
         mixed = model_choices({'LLM_PROVIDER':'openai', 'SUMMARY_PROVIDER':'anthropic', 'SUMMARY_MODEL':'claude-haiku-5-5'})
         self.assertEqual(mixed[1], choices[0])
-        self.assertEqual(model_choices({})[0].model, 'claude-haiku-4-5')
+        self.assertEqual(model_choices({})[0].model, 'claude-haiku-5-5')
 
     def test_openai_only_does_not_require_anthropic_credentials(self):
         choices = model_choices({'LLM_PROVIDER':'openai', 'OPENAI_MODEL':'gpt-6-luna'})

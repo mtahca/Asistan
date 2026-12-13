@@ -306,8 +306,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func modelEnvironment() -> [String: String] {
         var env = ProcessInfo.processInfo.environment
         let values = savedSettings()
-        for (key, fallback) in [("VOICE_MODE", BetaModelConfiguration.defaultVoiceMode), ("LLM_PROVIDER", "anthropic"), ("CLAUDE_MODEL", "claude-haiku-4-5"),
-                                ("OPENAI_MODEL", "gpt-6-luna"), ("SUMMARY_PROVIDER", ""), ("SUMMARY_MODEL", "")] {
+        for (key, fallback) in [("VOICE_MODE", BetaModelConfiguration.defaultVoiceMode), ("LLM_PROVIDER", "anthropic"), ("CLAUDE_MODEL", "claude-haiku-5-5"),
+                                ("OPENAI_MODEL", "gpt-6-luna"), ("GEMINI_MODEL", BetaModelChoice.defaultModel("google")), ("SUMMARY_PROVIDER", ""), ("SUMMARY_MODEL", "")] {
             env[key] = values[key] ?? fallback
         }
         env["ASISTAN_HOME"] = projectDir.path

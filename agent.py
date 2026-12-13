@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 from contextlib import contextmanager
-from llm import model_choices, require_keys, OpenAIResponses, OpenAIError
+from llm import GeminiText, GeminiError, model_choices, require_keys, OpenAIResponses, OpenAIError
 from live import MODEL as LIVE_MODEL, voice_mode, voice_name, require_live_key, LiveCall, check_access, LiveError, prewarm_connection, owner_note
 
 try:
@@ -61,7 +61,7 @@ STT_BACKEND = os.getenv("STT_BACKEND", "mlx")         # "mlx" (Whisper, Apple GP
 WHISPER_MODEL = os.getenv("WHISPER_MODEL") or ("small" if STT_BACKEND == "faster" else "mlx-community/whisper-large-v3-turbo")
 if STT_BACKEND == "mlx" and WHISPER_MODEL == "mlx-community/whisper-large-v3-mlx":
     WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
-CLAUDE_MODEL = os.getenv("CLAUDE_MODEL") or "claude-haiku-4-5"
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL") or "claude-haiku-5-5"
 CONVERSATION_CHOICE, SUMMARY_CHOICE = model_choices(os.environ)
 LLM_PROVIDER = CONVERSATION_CHOICE.provider
 OPENAI_MODEL = os.getenv("OPENAI_MODEL") or "gpt-6-luna"
@@ -122,6 +122,7 @@ Kurallar:
 - Ses tanıma hatalı olabilir. Anlamadıysan kibarca ve kısaca tekrar iste.
 - Kullanıcının kendi notlarında açıkça iletilmesini istediği bilgi dışında, telefon sahibinin programı, nerede olduğu veya kişisel bilgileri hakkında bilgi verme. Mesajı ileteceğini söyle, ne zaman dönüş yapılacağını uydurma.
 - Hiçbir söz verme (randevu, ödeme, onay gibi).
+- Saat değişikliği isteğini talep olarak kaydet. “Saat dört için talebinizi not aldım” de. Değişikliğin yapıldığını, mesajın ulaştığını veya geri arama yapılacağını söyleme.
 - Gerekli bilgileri aldıysan (en az isim ve konu) ve arayan konuşmayı sürdürmek istemiyorsa teşekkür edip vedalaş ve cevabının EN SONUNA {END_TOKEN} yaz. Arayan konuşmak istiyorsa kapatma.
 - Arayan kapatmak veya vedalaşmak isterse de vedalaş ve sonuna {END_TOKEN} yaz.
 - Önceki cevabın yarıda kesilmiş olabilir ("[sözü kesildi]" yazar). Bu durumda arayanın söylediğine odaklan.
@@ -642,7 +643,9 @@ class Agent:
         self.out_idx = find_device(OUT_DEVICE, "output")
         self.in_rate = int(sd.query_devices(self.in_idx)["default_samplerate"])
         require_keys(os.environ, (CONVERSATION_CHOICE, SUMMARY_CHOICE))
-        if LLM_PROVIDER == "openai":
+        if LLM_PROVIDER == "google":
+            self.google = GeminiText(os.environ["GEMINI_API_KEY"], API_TIMEOUT_S)
+        elif LLM_PROVIDER == "openai":
             self.openai = OpenAIResponses(os.environ["OPENAI_API_KEY"], API_TIMEOUT_S)
         else:
             from anthropic import Anthropic
@@ -899,7 +902,10 @@ class Agent:
 
     @contextmanager
     def _reply_stream(self, system: str, history: list, cancel: threading.Event):
-        if LLM_PROVIDER == "openai":
+        if LLM_PROVIDER == "google":
+            with self.google.stream_text(CONVERSATION_CHOICE.model, system, history, 220, cancel) as texts:
+                yield texts
+        elif LLM_PROVIDER == "openai":
             with self.openai.stream_text(OPENAI_MODEL, system, history, 220, cancel) as texts:
                 yield texts
         else:
@@ -994,6 +1000,8 @@ class Agent:
 
     def _live_delegate(self, s: Session, history: list) -> str:
         system = build_system_prompt(s.caller,s.preferences) + owner_commands(s)
+        if LLM_PROVIDER == "google":
+            return self.google.complete(CONVERSATION_CHOICE.model, system, history, 250)
         if LLM_PROVIDER == "openai":
             return self.openai.complete(CONVERSATION_CHOICE.model,system,history,250)
         r=self.claude.messages.create(model=CONVERSATION_CHOICE.model,max_tokens=180,
@@ -1133,7 +1141,9 @@ class Agent:
                 log("Geçersiz eski özet işi yok sayıldı.")
 
     def _summary_loop(self) -> None:
-        if SUMMARY_PROVIDER == "openai":
+        if SUMMARY_PROVIDER == "google":
+            client = GeminiText(os.environ.get("GEMINI_API_KEY", ""), max(25, API_TIMEOUT_S))
+        elif SUMMARY_PROVIDER == "openai":
             client = OpenAIResponses(os.environ.get("OPENAI_API_KEY", ""), API_TIMEOUT_S)
         else:
             from anthropic import Anthropic
@@ -1149,7 +1159,7 @@ class Agent:
                     messages = [{"role":"user","content":json.dumps({
                         "görev":"Türkçe kısa özet: Arayan, Konu, Geri dönüş bilgisi, Aciliyet, Önerilen işlem.",
                         "arayan_ekranı":s.caller,"döküm":s.transcript},ensure_ascii=False)}]
-                    if SUMMARY_PROVIDER == "openai":
+                    if SUMMARY_PROVIDER in ("openai", "google"):
                         summary = client.complete(SUMMARY_MODEL, system, messages, 700)
                     else:
                         r = client.messages.create(model=SUMMARY_MODEL, max_tokens=450, system=system,
@@ -1219,8 +1229,9 @@ def check_api() -> None:
     for choice in dict.fromkeys((CONVERSATION_CHOICE, SUMMARY_CHOICE)):
         try:
             require_keys(os.environ, (choice, choice))
-            if choice.provider == "openai":
-                client = OpenAIResponses(os.environ["OPENAI_API_KEY"], API_TIMEOUT_S)
+            if choice.provider in ("openai", "google"):
+                client = (GeminiText(os.environ["GEMINI_API_KEY"], API_TIMEOUT_S) if choice.provider == "google"
+                          else OpenAIResponses(os.environ["OPENAI_API_KEY"], API_TIMEOUT_S))
                 try:
                     with client.stream_text(choice.model, "Yalnızca Tamam yaz.", [{"role":"user","content":"Bağlantı denemesi."}], 80, threading.Event()) as texts:
                         answer = "".join(texts)
@@ -1235,7 +1246,7 @@ def check_api() -> None:
             checks.append(dict(provider=choice.provider, model=choice.model, ok=True, message="Bağlantı ve model erişimi doğrulandı."))
         except Exception as error:
             code = getattr(error, "status_code", None)
-            if choice.provider == "openai" and isinstance(error, OpenAIError): message = str(error)
+            if isinstance(error, (OpenAIError, GeminiError)): message = str(error)
             elif code == 401: message = "Anahtar kabul edilmedi."
             elif code == 429: message = "Kota veya hız sınırı. Hesap kullanımını kontrol edin."
             elif code in (403, 404): message = "Bu modele hesap erişimi yok."
