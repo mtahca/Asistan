@@ -98,7 +98,7 @@ precondition(!modelsPane.conversation.itemArray.contains { $0.representedObject 
 precondition(!modelsPane.summary.itemArray.contains { $0.representedObject as? String == "google:gemini-3.8-flash" })
 modelsPane.choose(modelsPane.conversation, id: flashID)
 modelsPane.updateModelHint()
-precondition(modelsPane.modelHint.stringValue.contains("AI Pro"))
+precondition(modelsPane.modelHint.stringValue.contains("Kişisel veri") && modelsPane.modelHint.stringValue.contains("ek ücret"))
 precondition(modelsPane.modelHint.cell!.cellSize(forBounds: modelsPane.modelHint.bounds).height <= modelsPane.modelHint.bounds.height)
 precondition(!modelsPane.transcription.itemArray.contains { $0.title.contains("Small") })
 modelsPane.choose(modelsPane.mode, id: "gemini-live|gemini-4-live")
