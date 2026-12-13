@@ -27,6 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var resDir = Bundle.main.resourceURL ?? Bundle.main.bundleURL                                  // agent.py, setup.sh
     var setupController: SetupController?
     var statusItem: NSStatusItem!
+    let quickModel = PanelModel()
+    let quickPopover = NSPopover()
+    var classicMenu: NSMenu!
     var statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     var answerItems: [AnswerMode: NSMenuItem] = [:]
     var lastNoteItem: NSMenuItem!
@@ -128,12 +131,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if personalization == nil { personalization = PersonalizationController(app: self) }
             if mobileSettings == nil { mobileSettings = MobileSettingsController(app: self) }
             let window = SettingsWindow()
-            window.add("setup", "Durum ve kurulum", setupController!)
+            window.add("status", "Durum", setupController!)
+            window.add("setup", "Kurulum", setupController!.installation)
             window.add("models", "Modeller", modelSettings!)
             let performance = PerformancePane(app: self)
             performancePane = performance
             window.add("performance", "Performans", performance)
-            window.add("sound", "Ses", soundPrefs!)
+            window.add("sound", "Ses aygıtları", soundPrefs!)
             window.add("personal", "Kişiselleştirme", personalization!)
             window.add("mobile", "iPhone ve Odak", mobileSettings!)
             window.finish()
@@ -220,15 +224,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         publishHistory(fresh: false)
         let st = setupStatus()
-        if st.audio && st.py && st.key { startAgent() } else { showSetup() }
+        let configured = st.audio && st.py && st.key
+        if configured { startAgent() }
         CallObserver.shared.start()
         Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in self?.tick() }
         updateStatus()
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        if !st.perms || UserDefaults.standard.string(forKey: "setupSeenVersion") != version {
-            UserDefaults.standard.set(version, forKey: "setupSeenVersion")
-            showSetup()
-        }
+        if !configured || !st.perms { openSettings(st.py ? "status" : "setup") }
     }
 
     /// Two copies once answered the same call. Runs before anything touches audio or the agent.
@@ -325,7 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updateStatus()
     }
 
-    @objc func showSetup() { openSettings("setup") }
+    @objc func showSetup() { openSettings("status") }
 
     func openLog() {
         let path = projectDir.appendingPathComponent("app.log").path
@@ -402,7 +403,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         advancedItem.submenu = advanced; menu.addItem(advancedItem)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Asistan’dan çık", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        statusItem.menu = menu
+        classicMenu = menu
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(toggleQuickPanel(_:))
+        statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
     }
 
     func updateStatus() {
@@ -456,6 +460,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if inSession || humanCallActive { callTitle = " " + clock }
         } else { updateLiveHeader(clock: "", detail: text) }
         statusItem.button?.title = callTitle
+        refreshQuickPanel()
         if panel.isVisible {
             answerButton.isEnabled = agentReady && !busy && !paused && accessibility && microphone && loopbackAudioReady()
             panelTitle.stringValue = !accessibility ? "Erişilebilirlik izni gerekli" : (!microphone ? "Mikrofon izni gerekli" : (!agentReady ? "Asistan hazırlanıyor…" : "Gelen arama" + (ringerName.isEmpty ? "" : " · " + ringerName)))
@@ -465,6 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func refreshMobileMenu() {
         guard mobileItem != nil else { return }
+        refreshQuickPanel()
         mobileItem.state = mobile.enabled ? .on : .off
         mobileItem.title = "iPhone ve Odak…" + (mobile.clientCount > 0 ? " (\(mobile.clientCount) cihaz)" : "")
     }
@@ -482,6 +488,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// The pause shortcut toggles: choosing "Kapalı" again resumes the previous choice.
     @objc func chooseAnswerMode(_ sender: NSMenuItem) {
         guard let mode = (sender.representedObject as? String).flatMap(AnswerMode.init(rawValue:)) else { return }
+        chooseAnswerModeValue(mode)
+    }
+    func chooseAnswerModeValue(_ mode: AnswerMode) {
         if mode == .off { setPaused(!paused); return }
         let flags = mode.flags(auto: autoMode, focus: focusAuto)
         autoMode = flags.auto; UserDefaults.standard.set(autoMode, forKey: "autoMode")

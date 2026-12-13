@@ -3,15 +3,35 @@ import ApplicationServices
 import AVFoundation
 import Contacts
 
+final class InstallationPane: SettingsPane {
+    unowned let owner: SetupController
+    var window: NSWindow! = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 690),
+                                     styleMask: [.titled], backing: .buffered, defer: false)
+    init(_ owner: SetupController) { self.owner = owner }
+    func prepare() { owner.prepare() }
+    func paneClosed() { owner.paneClosed() }
+}
+
 final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
     let app: AppDelegate
     var window: NSWindow!
     var labels: [String: NSTextField] = [:]
     var logView: NSTextView!
+    let installSections = NSSegmentedControl(labels: ["Kurulum günlüğü", "Yerel modeller"],
+                                             trackingMode: .selectOne, target: nil, action: nil)
+    private let installTabs = NSTabView(frame: NSRect(x: 30, y: 72, width: 560, height: 484))
     var installButton: NSButton!
     var finishButton: NSButton!
     var testButton: NSButton!
-    var feedback: NSTextField!
+    lazy var installation = InstallationPane(self)
+    private var statusFeedback: NSTextField!
+    private var installFeedback: NSTextField!
+    private var message = "" {
+        didSet {
+            statusFeedback?.stringValue = message
+            installFeedback?.stringValue = message
+        }
+    }
     var timer: Timer?
     var installing = false
     var checkingAPI = false
@@ -38,49 +58,66 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
         window.title = "Asistan — Kurulum ve durum"; window.isReleasedWhenClosed = false; window.delegate = self
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Bilinmiyor"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Bilinmiyor"
-        _ = label("Asistan · Sürüm \(version) · Derleme \(build)", at: NSRect(x: 24, y: 653, width: 572, height: 23), in: window.contentView!, bold: true)
-        let tabs = NSTabView(frame: NSRect(x: 20, y: 64, width: 580, height: 576))
-        let statusTab = NSTabViewItem(identifier: "status"); statusTab.label = "Durum ve kontroller"
-        let page = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 535))
-        labels["status"] = label("", at: NSRect(x: 12, y: 490, width: 536, height: 28), in: page, bold: true)
-        labels["detail"] = label("", at: NSRect(x: 12, y: 436, width: 536, height: 50), in: page)
-        labels["audio"] = label("", at: NSRect(x: 12, y: 364, width: 350, height: 64), in: page)
-        _ = button("Ses ayarları…", action: #selector(soundSettings), at: NSRect(x: 390, y: 383, width: 158, height: 30), in: page)
-        labels["py"] = label("", at: NSRect(x: 12, y: 309, width: 278, height: 40), in: page)
-        installButton = button("Ortamı kur (internet gerekir)", action: #selector(runInstall), at: NSRect(x: 294, y: 315, width: 254, height: 30), in: page)
-        labels["models"] = label("", at: NSRect(x: 12, y: 253, width: 536, height: 54), in: page)
-        _ = button("Modeller ve API anahtarları…", action: #selector(modelSettings), at: NSRect(x: 12, y: 217, width: 268, height: 30), in: page)
-        labels["keys"] = label("", at: NSRect(x: 12, y: 169, width: 536, height: 42), in: page)
-        testButton = button("Seçili modellerin bağlantısını sına", action: #selector(checkAPI), at: NSRect(x: 12, y: 132, width: 300, height: 30), in: page)
-        labels["perms"] = label("", at: NSRect(x: 12, y: 83, width: 536, height: 44), in: page)
-        _ = button("İzinleri iste", action: #selector(askPerms), at: NSRect(x: 12, y: 44, width: 140, height: 30), in: page)
-        _ = button("İzin ayarlarını aç", action: #selector(openPermissionSettings), at: NSRect(x: 164, y: 44, width: 172, height: 30), in: page)
-        _ = label("Bağlantı testi küçük bir API isteği gönderir; ücret oluşabilir. Görüşme ve rehber içeriği gönderilmez.", at: NSRect(x: 12, y: 0, width: 536, height: 38), in: page)
-        statusTab.view = page; tabs.addTabViewItem(statusTab)
-        let detailsTab = NSTabViewItem(identifier: "details"); detailsTab.label = "Kurulum ayrıntıları"
-        let details = NSView(frame: page.frame)
-        _ = label("İzin anahtarı açık görünse de çalışan Asistan izni kullanamayabilir. Asistan’dan çıkıp erişilebilirlik listesindeki kaydı güncel uygulamayla yenileyin ve yeniden açın. Eski Asistan Beta kaydını listeden kaldırabilirsiniz.", at: NSRect(x: 12, y: 459, width: 536, height: 60), in: details)
-        _ = button("Uygulama dosyasını göster", action: #selector(revealApplication), at: NSRect(x: 12, y: 419, width: 258, height: 30), in: details)
-        _ = label("Kurulum günlüğü", at: NSRect(x: 12, y: 380, width: 536, height: 24), in: details, bold: true)
-        let scroll = NSScrollView(frame: NSRect(x: 12, y: 38, width: 536, height: 331)); scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
+        let page = window.contentView!
+        func section(_ title: String, _ symbol: String, _ y: CGFloat, _ action: Selector, _ name: String) {
+            let icon = NSImageView(frame: NSRect(x: 25, y: y, width: 22, height: 22))
+            icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            icon.contentTintColor = .controlAccentColor
+            page.addSubview(icon)
+            _ = label(title, at: NSRect(x: 56, y: y - 2, width: 300, height: 24), in: page, bold: true)
+            _ = button(name, action: action, at: NSRect(x: 421, y: y - 4, width: 175, height: 30), in: page)
+            let line = NSBox()
+            line.boxType = .separator
+            line.frame = NSRect(x: 24, y: y + 41, width: 572, height: 1)
+            page.addSubview(line)
+        }
+        labels["status"] = label("", at: NSRect(x: 24, y: 636, width: 572, height: 34), in: page, bold: true)
+        labels["status"]?.font = .systemFont(ofSize: 19, weight: .semibold)
+        labels["detail"] = label("", at: NSRect(x: 24, y: 584, width: 572, height: 50), in: page)
+        labels["detail"]?.textColor = .secondaryLabelColor
+        section("Ses aygıtları", "waveform", 538, #selector(soundSettings), "Ses ayarları")
+        labels["audio"] = label("", at: NSRect(x: 56, y: 466, width: 536, height: 62), in: page)
+        section("Modeller ve bağlantı", "cpu", 420, #selector(modelSettings), "Modelleri düzenle")
+        labels["models"] = label("", at: NSRect(x: 56, y: 355, width: 540, height: 54), in: page)
+        labels["keys"] = label("", at: NSRect(x: 56, y: 300, width: 540, height: 54), in: page)
+        labels["keys"]?.textColor = .secondaryLabelColor
+        testButton = button("Bağlantıyı sına", action: #selector(checkAPI), at: NSRect(x: 50, y: 266, width: 182, height: 30), in: page)
+        label("Test ücretli olabilir. Görüşme ve rehber içeriği gönderilmez.", at: NSRect(x: 244, y: 258, width: 345, height: 38), in: page).textColor = .secondaryLabelColor
+        section("İzinler", "lock.shield", 204, #selector(openPermissionSettings), "İzin ayarlarını aç")
+        labels["perms"] = label("", at: NSRect(x: 56, y: 144, width: 360, height: 48), in: page)
+        _ = button("İzinleri iste", action: #selector(askPerms), at: NSRect(x: 421, y: 158, width: 175, height: 30), in: page)
+        statusFeedback = label("", at: NSRect(x: 24, y: 76, width: 572, height: 58), in: page)
+        labels["version"] = label("Asistan  \(version)  ·  Derleme \(build)", at: NSRect(x: 24, y: 20, width: 340, height: 22), in: page)
+        labels["version"]?.textColor = .secondaryLabelColor
+
+        let root = installation.window.contentView!
+        labels["py"] = label("", at: NSRect(x: 24, y: 614, width: 313, height: 52), in: root)
+        installButton = button("Ortamı kur", action: #selector(runInstall), at: NSRect(x: 340, y: 628, width: 256, height: 30), in: root)
+        let tabs = installTabs
+        tabs.tabViewType = .noTabsNoBorder
+        tabs.drawsBackground = false
+        installSections.frame = NSRect(x: 104, y: 564, width: 412, height: 32)
+        installSections.selectedSegment = 0
+        installSections.target = self
+        installSections.action = #selector(switchInstallationPage)
+        root.addSubview(installSections)
+        let detailsTab = NSTabViewItem(identifier: "details")
+        detailsTab.label = "Kurulum günlüğü"
+        let details = NSView(frame: NSRect(x: 0, y: 0, width: 560, height: 490))
+        _ = label("Yeni bir Mac’te önce ses ortamını kurun. Ardından Durum bölümünden ses aygıtlarını, model ayarlarını ve izinleri kontrol edin.", at: NSRect(x: 12, y: 422, width: 536, height: 48), in: details)
+        _ = button("Uygulama dosyasını göster", action: #selector(revealApplication), at: NSRect(x: 8, y: 376, width: 248, height: 30), in: details)
+        let scroll = NSScrollView(frame: NSRect(x: 12, y: 18, width: 536, height: 340))
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
         logView = NSTextView(frame: scroll.bounds); logView.isEditable = false
+        logView.textContainerInset = NSSize(width: 10, height: 10)
         logView.font = .monospacedSystemFont(ofSize: 11, weight: .regular); logView.autoresizingMask = [.width]
         logView.isVerticallyResizable = true; logView.textContainer?.widthTracksTextView = true
         scroll.documentView = logView; details.addSubview(scroll)
+        log("Kurulum ve bağlantı testlerinin sonuçları burada görünür.\n")
         detailsTab.view = details; tabs.addTabViewItem(detailsTab)
-        let remoteTab = NSTabViewItem(identifier: "mobile"); remoteTab.label = "iPhone ve Odak"
-        let remote = NSView(frame: page.frame)
-        _ = label("Asistan Mobile", at: NSRect(x: 12, y: 482, width: 536, height: 28), in: remote, bold: true)
-        labels["mobile"] = label("", at: NSRect(x: 12, y: 421, width: 536, height: 54), in: remote)
-        _ = label("Telefondan gelen aramayı Asistan ile cevaplayabilir, etkin görüşmeye not gönderebilir, canlı metni izleyebilir ve görüşmeyi sonlandırabilirsiniz. Aynı Wi-Fi ve bu Mac’in eşleştirme QR kodu gerekir.", at: NSRect(x: 12, y: 332, width: 536, height: 80), in: remote)
-        _ = button("Mobil bağlantı ve eşleştirme…", action: #selector(mobileSettings), at: NSRect(x: 12, y: 288, width: 310, height: 32), in: remote)
-        _ = label("Odak sırasında otomatik cevaplama", at: NSRect(x: 12, y: 224, width: 536, height: 28), in: remote, bold: true)
-        labels["focus"] = label("", at: NSRect(x: 12, y: 149, width: 536, height: 65), in: remote)
-        _ = label("İsteğe bağlıdır. Odak durumu okunamıyorsa Tam Disk Erişimi gerekebilir. Bu izin mobil bağlantı, ses ve elle cevaplama için gerekmez. Duraklatma açıkken otomatik cevap verilmez.", at: NSRect(x: 12, y: 60, width: 536, height: 80), in: remote)
-        _ = button("Odak ayarlarını aç…", action: #selector(mobileSettings), at: NSRect(x: 12, y: 16, width: 310, height: 32), in: remote)
-        remoteTab.view = remote; tabs.addTabViewItem(remoteTab)
         let localTab = NSTabViewItem(identifier: "local"); localTab.label = "Yerel modeller"
-        let local = NSView(frame: page.frame)
+        let local = NSView(frame: tabs.contentRect)
         _ = label("Yerel ses modelleri", at: NSRect(x: 12, y: 490, width: 536, height: 28), in: local, bold: true)
         _ = label("Gemini Live veya GPT-Live kullanırken gerekmez ve ilk kurulumda indirilmez. “Yerel ses” modunu kullanmak isterseniz buradan kurun (yaklaşık 3 GB indirir). Yeni sürümler için denetleyip güncelleyebilirsiniz; güncelleme sınanır, başarısız olursa eski sürüme dönülür.", at: NSRect(x: 12, y: 410, width: 536, height: 72), in: local)
         labels["localmodels"] = label("", at: NSRect(x: 12, y: 280, width: 536, height: 120), in: local)
@@ -88,10 +125,13 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
         localCheckButton = button("Güncellemeleri denetle", action: #selector(checkLocalUpdates), at: NSRect(x: 12, y: 198, width: 300, height: 30), in: local)
         localUpdateButton = button("Güncelle", action: #selector(updateLocal), at: NSRect(x: 324, y: 198, width: 224, height: 30), in: local)
         labels["localcheck"] = label("", at: NSRect(x: 12, y: 80, width: 536, height: 108), in: local)
+        for field in local.subviews { field.frame.origin.y -= 54 }
         localTab.view = local; tabs.addTabViewItem(localTab)
-        window.contentView!.addSubview(tabs)
-        feedback = label("", at: NSRect(x: 24, y: 10, width: 392, height: 44), in: window.contentView!)
+        root.addSubview(tabs)
+        installFeedback = label("", at: NSRect(x: 24, y: 8, width: 390, height: 54), in: root)
+        _ = button("Duruma git", action: #selector(showStatus), at: NSRect(x: 430, y: 18, width: 166, height: 32), in: root)
         finishButton = button("Başlat / Kapat", action: #selector(finish), at: NSRect(x: 430, y: 14, width: 166, height: 32), in: window.contentView!)
+        finishButton.bezelColor = .controlAccentColor
     }
     func prepare() {
         refresh()
@@ -104,7 +144,7 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
         logView.scrollToEndOfDocument(nil)
     }
     func invalidateAPICheck() {
-        if checkedSettings != nil { feedback?.stringValue = "Ayarlar değişti. Bağlantıyı yeniden sınayın." }
+        if checkedSettings != nil { message = "Ayarlar değişti. Bağlantıyı yeniden sınayın." }
         checkedSettings = nil
     }
     func stopAPICheck() {
@@ -113,15 +153,13 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
     }
     func refresh() {
         let status = app.setupStatus(); let values = app.savedSettings()
-        app.focusMonitor.refresh(enabled: app.focusAuto)
-        labels["mobile"]?.stringValue = app.mobile.status + (app.mobile.enabled ? "\nTelefonda seçilecek Mac: " + app.mobile.macName : "\nVarsayılan olarak kapalı. Eşleştirme ekranından açabilirsiniz.")
-        labels["focus"]?.stringValue = app.focusAuto ? app.focusMonitor.status + (app.focusMonitor.active == nil ? "\nAsistan’a Tam Disk Erişimi verip yeniden açın." : "") : "Odak sırasında otomatik cevaplama kapalı."
 
         labels["status"]?.stringValue = app.statusLine.title.isEmpty ? "Kurulum kontrol ediliyor" : app.statusLine.title
         let ready = status.audio && status.py && status.key && status.perms && app.agentReady && !app.paused && !app.busy
+        labels["status"]?.textColor = ready ? .systemGreen : .labelColor
         if app.busy { labels["detail"]?.stringValue = "Görüşme devam ediyor. Model, anahtar ve bağlantı testini görüşme bittikten sonra değiştirebilirsiniz." }
         else if app.paused { labels["detail"]?.stringValue = "Menüden arama karşılamayı yeniden etkinleştirin. Duraklatma açıkken yeni aramalar karşılanmaz." }
-        else { labels["detail"]?.stringValue = ready ? "Arama karşılamaya hazır. Model bağlantısını aşağıdan ayrıca sınayabilirsiniz." : (!status.perms ? "Erişilebilirlik ve mikrofon izinlerini tamamlayın. İşaretler çalışan uygulamanın kullandığı izni gösterir." : (!status.audio ? "Eksik ses aygıtlarını Ses ayarları bölümünden kurun." : (!status.py ? "Önce yerel konuşma ortamını kurun." : (!status.key ? "Seçili modellerin anahtarlarını Modeller ve API anahtarları bölümünden girin." : (app.agentFailure ?? app.preparationText))))) }
+        else { labels["detail"]?.stringValue = ready ? "Arama karşılamaya hazır. Model bağlantısını aşağıdan ayrıca sınayabilirsiniz." : (!status.perms ? "Erişilebilirlik ve mikrofon izinlerini tamamlayın. İşaretler çalışan uygulamanın kullandığı izni gösterir." : (!status.audio ? "Eksik ses aygıtlarını Ses ayarları bölümünden kurun." : (!status.py ? "Kurulum bölümünden ses ortamını kurun." : (!status.key ? "Seçili modellerin anahtarlarını Modeller ve API anahtarları bölümünden girin." : (app.agentFailure ?? app.preparationText))))) }
         func mark(_ good: Bool) -> String { good ? "✓ " : "○ " }
         labels["audio"]?.stringValue = mark(namedAudioDevice(BetaAudio.listenName, input: true) != nil) + "Asistan Dinleme\n" + mark(namedAudioDevice(BetaAudio.playbackName, input: false) != nil) + BetaAudio.playbackName + "\n" + mark(namedAudioDevice(BetaAudio.microphoneName, input: true) != nil) + BetaAudio.microphoneName
         let voiceMode = (try? BetaModelConfiguration.voiceMode(in: values)) ?? BetaModelConfiguration.defaultVoiceMode
@@ -151,15 +189,18 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
         installButton.isEnabled = !installing && !localBusy && !checkingAPI && !app.busy && !(app.agent?.isRunning ?? false)
         installButton.title = installing ? "Kuruluyor…" : (status.py ? (online ? "Ses bağlantısı ortamını onar" : "Ortamı onar / modelleri sına") : "Ortamı kur (internet gerekir)")
         testButton.isEnabled = status.py && status.key && !app.busy && !installing && !checkingAPI
-        testButton.title = checkingAPI ? "Bağlantı sınanıyor…" : "Seçili modellerin bağlantısını sına"
+        testButton.title = checkingAPI ? "Bağlantı sınanıyor…" : "Bağlantıyı sına"
         finishButton.isEnabled = !installing && !app.busy
         finishButton.title = app.agent?.isRunning == true ? "Kapat" : "Asistan’ı başlat"
         if !checkingAPI, let checked = checkedSettings {
             let current = try? String(contentsOf: app.projectDir.appendingPathComponent(".env"), encoding: .utf8)
-            if current != checked { invalidateAPICheck(); feedback.stringValue = "Ayarlar değişti. Bağlantıyı yeniden sınayın." }
+            if current != checked { invalidateAPICheck(); message = "Ayarlar değişti. Bağlantıyı yeniden sınayın." }
         }
     }
-    @objc func mobileSettings() { app.showMobileSettings() }
+    @objc func switchInstallationPage() {
+        installTabs.selectTabViewItem(at: installSections.selectedSegment)
+    }
+    @objc func showStatus() { app.openSettings("status") }
     @objc func modelSettings() { app.showModelSettings() }
     @objc func soundSettings() { app.showSoundPrefs() }
     @objc func revealApplication() { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
@@ -178,7 +219,7 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
         process.arguments = ["-B", "-u", app.resDir.appendingPathComponent("agent.py").path, "--check-api"]
         process.environment = app.modelEnvironment(); process.currentDirectoryURL = app.projectDir
         let output = Pipe(); process.standardOutput = output; process.standardError = FileHandle.nullDevice
-        checkProcess = process; feedback.stringValue = "Seçili modeller küçük bir deneme isteğiyle sınanıyor…"; refresh()
+        checkProcess = process; message = "Seçili modeller küçük bir deneme isteğiyle sınanıyor…"; refresh()
         do {
             try process.run()
             DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in
@@ -192,19 +233,19 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
                     guard let self = self, self.checkGeneration == generation else { return }
                     self.checkingAPI = false; self.checkProcess = nil
                     let current = try? String(contentsOf: self.app.projectDir.appendingPathComponent(".env"), encoding: .utf8)
-                    if current != settings { self.feedback.stringValue = "Ayarlar değişti; bağlantıyı yeniden sınayın."; self.refresh(); return }
+                    if current != settings { self.message = "Ayarlar değişti; bağlantıyı yeniden sınayın."; self.refresh(); return }
                     if let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let checks = result["checks"] as? [[String: Any]], !checks.isEmpty {
                         let message = checks.map { row in
                             ((row["ok"] as? Bool) == true ? "✓ " : "○ ") + (row["model"] as? String ?? "Model") + ": " + (row["message"] as? String ?? "Doğrulanamadı")
                         }.joined(separator: "\n")
                         self.checkedSettings = settings
-                        self.feedback.stringValue = checks.allSatisfy({ $0["ok"] as? Bool == true }) ? "Seçili modellerin bağlantısı doğrulandı." : "Bağlantı testi başarısız; Kurulum ayrıntıları sekmesine bakın."
+                        self.message = checks.allSatisfy({ $0["ok"] as? Bool == true }) ? "Seçili modellerin bağlantısı doğrulandı." : "Bağlantı testi başarısız; Kurulum günlüğüne bakın."
                         self.log(message + "\n")
-                    } else { self.feedback.stringValue = "Bağlantı doğrulanamadı veya zaman aşımı. Model ayarlarını ve interneti kontrol edin." }
+                    } else { self.message = "Bağlantı doğrulanamadı veya zaman aşımı. Model ayarlarını ve interneti kontrol edin." }
                     self.refresh()
                 }
             }
-        } catch { checkingAPI = false; checkProcess = nil; feedback.stringValue = "Bağlantı testi başlatılamadı."; refresh() }
+        } catch { checkingAPI = false; checkProcess = nil; message = "Bağlantı testi başlatılamadı."; refresh() }
     }
     @objc func runInstall() { runSetup(mode: (try? BetaModelConfiguration.voiceMode(in: app.savedSettings())) ?? BetaModelConfiguration.defaultVoiceMode) }
     @objc func installLocal() { runSetup(mode: "local") }
@@ -223,17 +264,17 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
         process.terminationHandler = { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }; self.installing = false
-                self.feedback.stringValue = result.terminationStatus == 0 ? (mode == "local" ? "Yerel modeller kuruldu. Modeller ekranından “Yerel ses” modunu seçebilirsiniz." : "Ortam kuruldu. Asistan’ı başlatabilirsiniz.") : "Kurulum tamamlanamadı. Ayrıntılar sekmesine bakın."
+                self.message = result.terminationStatus == 0 ? (mode == "local" ? "Yerel modeller kuruldu. Modeller ekranından “Yerel ses” modunu seçebilirsiniz." : "Ortam kuruldu. Asistan’ı başlatabilirsiniz.") : "Kurulum tamamlanamadı. Kurulum günlüğüne bakın."
                 self.refresh()
             }
         }
-        do { try process.run(); log("Kurulum başladı…\n"); feedback.stringValue = "İlerleme Kurulum ayrıntıları sekmesinde." }
-        catch { installing = false; feedback.stringValue = "Kurulum başlatılamadı."; refresh() }
+        do { try process.run(); log("Kurulum başladı…\n"); message = "İlerleme Kurulum günlüğünde." }
+        catch { installing = false; message = "Kurulum başlatılamadı."; refresh() }
     }
     func runLocalTool(_ arguments: [String], busyText: String, done: @escaping (Int32, String) -> Void) {
         let python = app.projectDir.appendingPathComponent(".venv/bin/python")
         guard !localBusy, FileManager.default.isExecutableFile(atPath: python.path) else { return }
-        localBusy = true; feedback.stringValue = busyText; refresh()
+        localBusy = true; message = busyText; refresh()
         let process = Process(); process.executableURL = python
         process.arguments = ["-B", "-u", app.resDir.appendingPathComponent("local_models.py").path] + arguments
         var env = ProcessInfo.processInfo.environment
@@ -243,7 +284,7 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
         let pipe = Pipe(); process.standardOutput = pipe; process.standardError = pipe
         DispatchQueue.global().async { [weak self] in
             do { try process.run() } catch {
-                DispatchQueue.main.async { self?.localBusy = false; self?.feedback.stringValue = "Araç başlatılamadı."; self?.refresh() }
+                DispatchQueue.main.async { self?.localBusy = false; self?.message = "Araç başlatılamadı."; self?.refresh() }
                 return
             }
             let data = pipe.fileHandleForReading.readDataToEndOfFile(); process.waitUntilExit()
@@ -263,10 +304,10 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
                 let summary = LocalModels.updateSummary(json)
                 self.localUpdateAvailable = summary.available
                 self.labels["localcheck"]?.stringValue = summary.text
-                self.feedback.stringValue = summary.available ? "Yerel modeller için güncelleme var." : "Denetim bitti."
+                self.message = summary.available ? "Yerel modeller için güncelleme var." : "Denetim bitti."
             } else {
                 self.localUpdateAvailable = false
-                self.labels["localcheck"]?.stringValue = "Denetim başarısız. Ayrıntılar sekmesine bakın."
+                self.labels["localcheck"]?.stringValue = "Denetim başarısız. Kurulum günlüğüne bakın."
                 self.log(output)
             }
         }
@@ -277,15 +318,15 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
             guard let self = self else { return }
             self.log(output)
             self.localUpdateAvailable = status != 0
-            self.labels["localcheck"]?.stringValue = status == 0 ? "Güncellendi ve sınandı." : "Güncelleme başarısız; önceki sürüme dönüldü. Ayrıntılar sekmesine bakın."
-            self.feedback.stringValue = status == 0 ? "Yerel modeller güncellendi." : "Güncelleme tamamlanamadı."
+            self.labels["localcheck"]?.stringValue = status == 0 ? "Güncellendi ve sınandı." : "Güncelleme başarısız; önceki sürüme dönüldü. Kurulum günlüğüne bakın."
+            self.message = status == 0 ? "Yerel modeller güncellendi." : "Güncelleme tamamlanamadı."
         }
     }
     @objc func finish() {
         guard !installing, !app.busy else { return }
         if app.agent?.isRunning == true { window.close(); return }
         let status = app.setupStatus()
-        guard status.audio && status.py && status.key && status.perms else { feedback.stringValue = "Eksik ortam, ses aygıtı, anahtar veya izni tamamlayın."; return }
+        guard status.audio && status.py && status.key && status.perms else { message = "Eksik ortam, ses aygıtı, anahtar veya izni tamamlayın."; return }
         app.startAgentIfNeeded(); window.close()
     }
 }

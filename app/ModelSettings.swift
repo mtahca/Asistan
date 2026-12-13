@@ -21,6 +21,10 @@ final class ModelSettingsController: NSObject, SettingsPane {
     var speedTitle: NSTextField!
     var noiseGate: NSButton!
     var feedback: NSTextField!
+    private let sections = NSSegmentedControl(labels: ["Görüşme ve ses", "API anahtarları"],
+                                               trackingMode: .selectOne, target: nil, action: nil)
+    private let choicesView = NSView()
+    private let credentialsView = NSView()
     var keyStatus: NSTextField!
     var anthropicKey: NSSecureTextField!
     var openAIKey: NSSecureTextField!
@@ -32,6 +36,7 @@ final class ModelSettingsController: NSObject, SettingsPane {
         let view = NSTextField(wrappingLabelWithString: text)
         view.frame = NSRect(x: 24, y: y, width: 552, height: height)
         view.font = bold ? .boldSystemFont(ofSize: 16) : .systemFont(ofSize: 12)
+        if !bold { view.textColor = .secondaryLabelColor }
         window.contentView!.addSubview(view); return view
     }
     func popup(y: CGFloat, items: [(String, String)]) -> NSPopUpButton {
@@ -43,14 +48,14 @@ final class ModelSettingsController: NSObject, SettingsPane {
         let view = NSTextField(labelWithString: text); view.frame = NSRect(x: 24, y: y + 4, width: 190, height: 20)
         window.contentView!.addSubview(view); return view
     }
-    func secret(y: CGFloat, placeholder: String, x: CGFloat = 220, width: CGFloat = 356) -> NSSecureTextField {
-        let field = NSSecureTextField(frame: NSRect(x: x, y: y, width: width, height: 26))
+    func secret(y: CGFloat, placeholder: String) -> NSSecureTextField {
+        let field = NSSecureTextField(frame: NSRect(x: 220, y: y, width: 356, height: 26))
         field.placeholderString = placeholder; window.contentView!.addSubview(field); return field
     }
     func build() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 835), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 693), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Asistan — Modeller ve API anahtarları"; window.isReleasedWhenClosed = false
-        _ = label("Görüşme ve özet için model seçin", y: 664, bold: true, height: 26)
+        let content = window.contentView!
         fieldLabel("Ses modu", y: 618)
         let geminiModes = BetaModelConfiguration.geminiModels.filter { $0.model == BetaModelConfiguration.defaultGeminiModel }.map {
             ($0.title + ($0.model == BetaModelConfiguration.defaultGeminiModel ? " · önerilen" : ""), "gemini-live|" + $0.model)
@@ -87,12 +92,18 @@ final class ModelSettingsController: NSObject, SettingsPane {
         speed = NSSlider(value: 1, minValue: 0.85, maxValue: 1.2, target: self, action: #selector(updateSpeed))
         speed.frame = NSRect(x: 220, y: 311, width: 274, height: 24); window.contentView!.addSubview(speed)
         speedLabel = NSTextField(labelWithString: "1,00×"); speedLabel.frame = NSRect(x: 508, y: 311, width: 68, height: 20); window.contentView!.addSubview(speedLabel)
-        _ = label("API anahtarları", y: 263, bold: true, height: 26)
-        fieldLabel("Anthropic anahtarı", y: 231); anthropicKey = secret(y: 231, placeholder: "Yeni anahtar; boşsa mevcut korunur")
-        fieldLabel("OpenAI anahtarı", y: 193); openAIKey = secret(y: 193, placeholder: "sk-…; boşsa mevcut korunur")
-        fieldLabel("Deepgram / Gemini anahtarı", y: 155)
-        deepgramKey = secret(y: 155, placeholder: "Deepgram", width: 174); googleKey = secret(y: 155, placeholder: "Gemini (AIza…)", x: 402, width: 174)
-        keyStatus = label("", y: 118, height: 32)
+        let choiceControls = content.subviews
+        _ = label("Sağlayıcı anahtarları", y: 454, bold: true, height: 26)
+        fieldLabel("Google Gemini", y: 394)
+        googleKey = secret(y: 394, placeholder: "Gemini API anahtarı")
+        fieldLabel("OpenAI", y: 342)
+        openAIKey = secret(y: 342, placeholder: "OpenAI API anahtarı")
+        fieldLabel("Anthropic", y: 290)
+        anthropicKey = secret(y: 290, placeholder: "Anthropic API anahtarı")
+        fieldLabel("Deepgram", y: 238)
+        deepgramKey = secret(y: 238, placeholder: "Deepgram API anahtarı")
+        keyStatus = label("", y: 148, height: 56)
+        let credentialControls = content.subviews.filter { !choiceControls.contains($0) }
         privacyInfo = label("Anahtarları yalnızca buraya girin; sohbetten paylaşmanız gerekmez. Kaydetme görüşme yokken uygulanır. Metin ve talimatlar seçtiğiniz sağlayıcıya gönderilir; ham ses bu Mac’te işlenir.", y: 72, height: 46)
         feedback = label("", y: 44, height: 28)
         let credits = NSButton(title: "Google AI Pro kredi koşulları", target: self, action: #selector(showCredits))
@@ -100,15 +111,46 @@ final class ModelSettingsController: NSObject, SettingsPane {
         window.contentView!.addSubview(credits)
         let save = NSButton(title: "Kaydet ve uygula", target: self, action: #selector(save)); save.bezelStyle = .rounded
         save.frame = NSRect(x: 396, y: 10, width: 180, height: 32); window.contentView!.addSubview(save)
-        for v in window.contentView!.subviews where v.frame.minY > 285 {
-            v.frame.origin.y += 120
+        sections.frame = NSRect(x: 108, y: 641, width: 384, height: 32)
+        sections.selectedSegment = 0
+        sections.target = self
+        sections.action = #selector(changeSection)
+        content.addSubview(sections)
+        for page in [choicesView, credentialsView] {
+            page.frame = NSRect(x: 0, y: 124, width: 600, height: 510)
+            content.addSubview(page)
         }
-        backup.frame = NSRect(x: 22, y: 386, width: 550, height: 22)
-        review.frame = NSRect(x: 22, y: 332, width: 550, height: 22)
-        window.contentView!.addSubview(backup)
-        window.contentView!.addSubview(review)
-        _ = label("Yalnızca açılış hatasında ses OpenAI’ye gider. OpenAI ayrıca ücretlendirir.", y: 363, height: 21)
-        _ = label("Aynı sağlayıcı dökümü özetle karşılaştırır. Ek API ücreti oluşabilir.", y: 308, height: 22)
+        for control in choiceControls {
+            control.frame.origin.y -= 160
+            choicesView.addSubview(control)
+        }
+        for control in credentialControls {
+            credentialsView.addSubview(control)
+        }
+        backup.frame = NSRect(x: 22, y: 106, width: 550, height: 22)
+        review.frame = NSRect(x: 22, y: 52, width: 550, height: 22)
+        choicesView.addSubview(backup)
+        choicesView.addSubview(review)
+        func hint(_ text: String, _ y: CGFloat, _ page: NSView) {
+            let field = NSTextField(wrappingLabelWithString: text)
+            field.font = .systemFont(ofSize: 12)
+            field.textColor = .secondaryLabelColor
+            field.frame = NSRect(x: 24, y: y, width: 552, height: 21)
+            page.addSubview(field)
+        }
+        hint("Yalnızca açılış hatasında ses OpenAI’ye gider. OpenAI ayrıca ücretlendirir.", 83, choicesView)
+        hint("Aynı sağlayıcı dökümü özetle karşılaştırır. Ek API ücreti oluşabilir.", 28, choicesView)
+        hint("Boş bıraktığınız alanlarda kayıtlı anahtarlar korunur.", 98, credentialsView)
+        let line = NSBox()
+        line.boxType = .separator
+        line.frame = NSRect(x: 24, y: 124, width: 552, height: 1)
+        content.addSubview(line)
+        save.bezelColor = .controlAccentColor
+        changeSection()
+    }
+    @objc func changeSection() {
+        choicesView.isHidden = sections.selectedSegment != 0
+        credentialsView.isHidden = !choicesView.isHidden
     }
     @objc func showCredits() {
         NSWorkspace.shared.open(URL(string: "https://developers.google.com/profile/help/benefits?hl=tr")!)

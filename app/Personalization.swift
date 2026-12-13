@@ -1,6 +1,6 @@
 import Cocoa
 
-final class PersonalizationController: NSObject, SettingsPane {
+final class PersonalizationController: NSObject, SettingsPane, NSTextViewDelegate, NSTextFieldDelegate {
     let app: AppDelegate
     var window: NSWindow!
     var editors: [String: NSTextView] = [:]
@@ -12,52 +12,140 @@ final class PersonalizationController: NSObject, SettingsPane {
     var preferencesURL: URL { app.projectDir.appendingPathComponent("asistan_tercihleri.json") }
 
     init(app: AppDelegate) { self.app = app; super.init(); build() }
+    private let keys = ["general", "today", "greeting", "aliases", "quick"]
+    private let hints = [
+        "Asistanın nasıl konuşacağını ve arayanlara hangi bilgileri iletebileceğini yazın.",
+        "Bu not yalnızca bugün geçerli. Yarın yeni aramalarda kullanılmaz.",
+        "Özel karşılamada yapay zekâ asistanı olduğunu belirtin. Boş bırakırsanız varsayılan karşılama kullanılır.",
+        "Her satıra bir eşleşme yazın. Örneğin Deniz Kaya=Deniz Hanım. Yalnızca tam ad eşleşmeleri kullanılır.",
+        "Her satıra en fazla 200 karakterlik bir not yazın. Notlar iPhone’da da görünür. Boş bırakırsanız varsayılanlar kullanılır."
+    ]
+    let sections = NSSegmentedControl(labels: ["Genel talimat", "Bugünün notu", "Karşılama", "Hitaplar", "Hazır notlar"],
+                                      trackingMode: .selectOne, target: nil, action: nil)
+    let counter = NSTextField(labelWithString: "")
+    private let hint = NSTextField(wrappingLabelWithString: "")
+    private let ownerRow = NSView()
+    private let dateRow = NSView()
+
     func build() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 455), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Asistan — Kişiselleştirme"; window.isReleasedWhenClosed = false
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 700), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
         let content = window.contentView!
-        let tabs = NSTabView(frame: NSRect(x: 20, y: 105, width: 540, height: 330))
-        for (key, title, hint) in [
-            ("general", "Genel talimat", "Kalıcı konuşma tercihlerinizi ve iletilmesini istediğiniz bilgileri yazın. En fazla 8000 karakter."),
-            ("today", "Bugünün notu", "Yalnızca bugün geçerli bilgi. Yarın yeni aramalarda kullanılmaz. En fazla 4000 karakter."),
-            ("greeting", "Karşılama", "Boş bırakırsanız mevcut karşılama kullanılır. Özel metninizde yapay zekâ asistanı olduğunu belirtin. En fazla 500 karakter."),
-            ("aliases", "Hitaplar", "Her satıra ekranda görünen adı ve hitabı yazın: Aşkım=Tuba Hanım. Yalnızca tam ad eşleşir; ad veya cinsiyet tahmin edilmez. Alttaki alan asistanın sizden nasıl bahsedeceğidir."),
-            ("quick", "Hazır notlar", "Görüşme sırasında tek dokunuşla eklenen talimatlar. Her satıra bir not yazın; en fazla 8 not, her biri 200 karakter. Boş bırakırsanız varsayılan notlar kullanılır. iPhone'da da aynı notlar görünür.")
-        ] {
-            let item = NSTabViewItem(identifier: key); item.label = title
-            let view = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: 290))
-            let label = NSTextField(wrappingLabelWithString: hint)
-            label.frame = NSRect(x: 12, y: 220, width: 496, height: 58); view.addSubview(label)
-            let scroll = NSScrollView(frame: NSRect(x: 12, y: 48, width: 496, height: 168))
-            scroll.hasVerticalScroller = true; scroll.borderType = .bezelBorder
-            let editor = NSTextView(frame: scroll.bounds)
-            editor.isRichText = false; editor.font = .systemFont(ofSize: 13)
-            editor.isAutomaticQuoteSubstitutionEnabled = false; editor.isAutomaticDashSubstitutionEnabled = false
-            editor.isVerticallyResizable = true; editor.textContainer?.widthTracksTextView = true
-            editor.autoresizingMask = [.width]; editor.textContainerInset = NSSize(width: 8, height: 8)
-            scroll.documentView = editor; view.addSubview(scroll); editors[key] = editor
-            if key == "aliases" {
-                let title = NSTextField(labelWithString: "Benden bahsederken:")
-                title.frame = NSRect(x: 12, y: 15, width: 140, height: 22); view.addSubview(title)
-                ownerTitle = NSTextField(frame: NSRect(x: 155, y: 12, width: 353, height: 26))
-                ownerTitle.placeholderString = "Boşsa “Ad Bey”, ör. Mehmet Başkan"; view.addSubview(ownerTitle)
-            }
-            if key == "today" {
-                dateLabel = NSTextField(labelWithString: "")
-                dateLabel.frame = NSRect(x: 12, y: 15, width: 315, height: 22); view.addSubview(dateLabel)
-                let clear = NSButton(title: "Bugünün notunu temizle", target: self, action: #selector(clearToday))
-                clear.bezelStyle = .rounded; clear.frame = NSRect(x: 320, y: 10, width: 190, height: 30); view.addSubview(clear)
-            }
-            item.view = view; tabs.addTabViewItem(item)
+        sections.frame = NSRect(x: 20, y: 648, width: 620, height: 32)
+        sections.autoresizingMask = [.width, .minYMargin]
+        sections.segmentDistribution = .fillProportionally
+        sections.target = self
+        sections.action = #selector(changeSection)
+        sections.selectedSegment = 0
+        content.addSubview(sections)
+        hint.frame = NSRect(x: 24, y: 596, width: 612, height: 42)
+        hint.textColor = .secondaryLabelColor
+        hint.autoresizingMask = [.width, .minYMargin]
+        content.addSubview(hint)
+
+        for (index, key) in keys.enumerated() {
+            let bottom: CGFloat = key == "aliases" || key == "today" ? 152 : 108
+            let scroll = NSScrollView(frame: NSRect(x: 22, y: bottom, width: 616, height: 590 - bottom))
+            scroll.autoresizingMask = [.width, .height]
+            scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            scroll.wantsLayer = true
+            scroll.layer?.cornerRadius = 10
+            scroll.layer?.masksToBounds = true
+            scroll.layer?.borderWidth = 1
+            scroll.layer?.borderColor = NSColor.gray.withAlphaComponent(0.28).cgColor
+            let editor = NSTextView(frame: NSRect(origin: .zero, size: scroll.contentSize))
+            editor.isRichText = false
+            editor.font = .systemFont(ofSize: 15)
+            editor.allowsUndo = true
+            editor.isAutomaticQuoteSubstitutionEnabled = false
+            editor.isAutomaticDashSubstitutionEnabled = false
+            editor.isVerticallyResizable = true
+            editor.textContainer?.widthTracksTextView = true
+            editor.autoresizingMask = [.width]
+            editor.textContainerInset = NSSize(width: 13, height: 14)
+            editor.setAccessibilityLabel(sections.label(forSegment: index))
+            editor.delegate = self
+            scroll.documentView = editor
+            content.addSubview(scroll)
+            editors[key] = editor
         }
-        content.addSubview(tabs)
+        for row in [ownerRow, dateRow] {
+            row.frame = NSRect(x: 22, y: 103, width: 616, height: 36)
+            row.autoresizingMask = [.width]
+            content.addSubview(row)
+        }
+        let title = NSTextField(labelWithString: "Benden bahsederken")
+        title.frame = NSRect(x: 0, y: 6, width: 160, height: 22)
+        ownerRow.addSubview(title)
+        ownerTitle = NSTextField(frame: NSRect(x: 164, y: 5, width: 452, height: 26))
+        ownerTitle.delegate = self
+        ownerTitle.autoresizingMask = [.width]
+        ownerTitle.placeholderString = "Örneğin Deniz Hanım"
+        ownerRow.addSubview(ownerTitle)
+        dateLabel = NSTextField(labelWithString: "")
+        dateLabel.frame = NSRect(x: 0, y: 6, width: 305, height: 22)
+        dateRow.addSubview(dateLabel)
+        let clear = NSButton(title: "Bugünün notunu temizle", target: self, action: #selector(clearToday))
+        clear.frame = NSRect(x: 406, y: 3, width: 210, height: 30)
+        clear.autoresizingMask = [.minXMargin]
+        dateRow.addSubview(clear)
+        counter.frame = NSRect(x: 22, y: 77, width: 616, height: 20)
+        counter.autoresizingMask = [.width]
+        counter.alignment = .right
+        counter.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        content.addSubview(counter)
         feedback = NSTextField(wrappingLabelWithString: "")
-        feedback.frame = NSRect(x: 20, y: 45, width: 540, height: 52); content.addSubview(feedback)
+        feedback.frame = NSRect(x: 22, y: 10, width: 460, height: 52)
+        feedback.autoresizingMask = [.width]
+        feedback.textColor = .secondaryLabelColor
+        content.addSubview(feedback)
         let save = NSButton(title: "Kaydet", target: self, action: #selector(save))
-        save.bezelStyle = .rounded; save.frame = NSRect(x: 430, y: 10, width: 130, height: 30); content.addSubview(save)
+        save.keyEquivalent = "s"
+        save.keyEquivalentModifierMask = .command
+        save.bezelColor = .controlAccentColor
+        save.frame = NSRect(x: 508, y: 26, width: 130, height: 32)
+        save.autoresizingMask = [.minXMargin]
+        content.addSubview(save)
+        changeSection()
     }
+
+    @objc func changeSection() {
+        let index = sections.selectedSegment
+        let selected = keys[index]
+        for (key, editor) in editors {
+            editor.enclosingScrollView?.isHidden = key != selected
+        }
+        ownerRow.isHidden = selected != "aliases"
+        dateRow.isHidden = selected != "today"
+        hint.stringValue = hints[index]
+        updateCounter()
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        if canSave { feedback.stringValue = "Kaydedilmemiş değişiklikler var." }
+    }
+
+    func textDidChange(_ notification: Notification) {
+        if canSave { feedback.stringValue = "Kaydedilmemiş değişiklikler var." }
+        updateCounter()
+    }
+
+    private func updateCounter() {
+        let key = keys[sections.selectedSegment]
+        let text = editors[key]!.string.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let limit = ["general": 8000, "today": 4000, "greeting": 500, "aliases": 30, "quick": QuickNotes.maxCount][key]!
+        let unit = key == "aliases" ? "hitap" : key == "quick" ? "not" : "karakter"
+        let count = unit == "karakter" ? text.unicodeScalars.count : lines.count
+        let tooLong = key == "quick" && lines.contains { $0.unicodeScalars.count > QuickNotes.maxLength }
+        counter.stringValue = (tooLong ? "Bir not 200 karakteri aşıyor.   " : "") + "\(count) / \(limit) \(unit)"
+        counter.textColor = tooLong || count > limit ? .systemRed : .secondaryLabelColor
+    }
+
     func paneClosed() {}
     func prepare() {
+        for editor in editors.values { editor.undoManager?.removeAllActions(withTarget: editor) }
         do {
             let prefs = try AssistantPreferences.load(from: preferencesURL)
             editors["general"]?.string = prefs.general
@@ -67,12 +155,14 @@ final class PersonalizationController: NSObject, SettingsPane {
             editors["aliases"]?.string = prefs.aliases.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: "\n")
             editors["quick"]?.string = QuickNotes.load().joined(separator: "\n")
             loadedDate = AssistantPreferences.dateKey(); dateLabel.stringValue = "Geçerli tarih: " + loadedDate
-            canSave = true; feedback.stringValue = "Kaydedilen tercihler bir sonraki aramada uygulanır. Etkin görüşme kendi ayarlarıyla devam eder."
+            canSave = true
+            updateCounter()
+            feedback.stringValue = "Değişiklikler bir sonraki aramada uygulanır."
         } catch {
             canSave = false; feedback.stringValue = "Ayarlar okunamadı; mevcut dosya korunuyor: " + error.localizedDescription
         }
     }
-    @objc func clearToday() { editors["today"]?.string = ""; feedback.stringValue = "Temizlemeyi uygulamak için Kaydet’e basın." }
+    @objc func clearToday() { editors["today"]?.string = ""; updateCounter(); feedback.stringValue = "Temizlemeyi uygulamak için Kaydet’e basın." }
     @objc func save() {
         guard canSave else { return }
         guard loadedDate == AssistantPreferences.dateKey() else {

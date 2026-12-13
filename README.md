@@ -1,4 +1,4 @@
-# Asistan 0.9.6
+# Asistan 0.9.8
 
 macOS menü çubuğunda çalışan yapay zekâ telefon asistanı. iPhone–Mac arama aktarımıyla gelen Telefon/FaceTime ve WhatsApp masaüstü sesli aramalarını karşılar, arayanla Türkçe konuşur ve görüşme notu çıkarır. Görüşmeyi canlı metinden izleyebilir, asistana not gönderebilir, görüşmeyi devralabilir veya sonlandırabilirsiniz. Aynı işleri **Asistan Mobile** ile iPhone'dan da yapabilirsiniz.
 
@@ -47,11 +47,14 @@ Oluşan **Asistan.app** dosyasını **Uygulamalar** klasörüne taşıyıp açı
 
 ## İlk kurulum
 
-1. **Modeller ve API anahtarları…** ekranında Gemini Live, GPT-Live 1.1 veya yerel sesi seçin. Gereken API anahtarlarını gizli alanlara girin.
-2. **Kurulum ve izinleri kontrol et…** ekranındaki **Ortamı kur** düğmesiyle Python 3.12 ve sabitlenmiş bağımlılıkları hazırlayın. Yerel modda Whisper ve Türkçe EMA modelleri indirilip sınanır; GPT-Live modunda bunlar gerekmez.
-3. Mikrofon ve erişilebilirlik izinlerini verin. Rehber izni isteğe bağlıdır.
-4. **Ses ayarları…** ekranında **Ses sürücüsünü kur** düğmesiyle sürücüyü kurun, **Sistem sesi kaydetme** iznini verin ve arama uygulamalarının mikrofonu olarak **Asistan Sanal Mikrofon**'u seçin.
-5. Asistan'ı başlatıp **Asistan hazır** durumunu bekleyin. **Seçili modellerin bağlantısını sına** hesap/model erişimini küçük bir gerçek API isteğiyle kontrol eder; ücret oluşabilir.
+Hazır paketin macOS gereksinimi derlendiği sisteme bağlıdır. 0.9.8 (44) için hazırlanan aktarım paketi Apple Silicon ve macOS 27.2 veya üzerini gerektirir.
+
+1. Asistan açıksa menü çubuğundan çıkın. ZIP’i açıp Asistan.app’i Uygulamalar klasörüne taşıyın. Önceki sürüm varsa değiştirebilirsiniz. Uygulamayı oradan açın.
+2. Menü çubuğundaki telefon simgesinden Ayarlar’ı açın. Durum ekranında “Asistan hazır” görüyorsanız mevcut kurulumunuzu kullanabilirsiniz. İlk kurulumda sol alttaki Kurulum bölümüne gidin. “Ortamı kur” düğmesine basıp kurulum günlüğünde işlemin bitmesini bekleyin. Gemini Live için yerel ses modelleri gerekmez.
+3. Modeller → Görüşme ve ses bölümünden modellerinizi seçin. API anahtarları sekmesine seçili sağlayıcıların anahtarlarını girip “Kaydet ve uygula”ya basın. Gemini 4 Live için Google Gemini anahtarı gerekir. GPT-Live yedeğini açarsanız OpenAI anahtarı da gerekir.
+4. Ses aygıtları bölümünden gerekiyorsa ses sürücüsünü kurun. Durum → İzinleri iste ile mikrofon ve erişilebilirlik izinlerini tamamlayın. İstenirse sistem sesi kaydetme izni verin. Rehber isteğe bağlıdır.
+5. Durum bölümünde “Asistan’ı başlat”a basın ve “Asistan hazır” yazısını kontrol edin. “Bağlantıyı sına” küçük bir API ücreti oluşturabilir. iPhone kullanıyorsanız iPhone ve Odak ekranındaki yeni QR koduyla eşleştirin.
+6. Deneme aramasından önce diğer Mac’te Asistan’ı kapatın. İlk denemede “Bana sor” modunu kullanın.
 
 Başka bir Mac'e kurulum: [DIGER_MAC_KURULUM.md](DIGER_MAC_KURULUM.md).
 
@@ -114,6 +117,8 @@ Mac ekranlarını örnek verilerle denemek için `bash tests/check-ui.sh` çalı
 
 ## Sürüm geçmişi
 
+- **0.9.8 (44)** — Günlük durum ve kurulum ayrı sayfalarda. Kişiselleştirme editörü pencereyle büyür. Her bölümde geçerli sınıra göre sayaç gösterilir.
+- **0.9.7 (43)** — Menü çubuğunda cevaplama modu, görüşme kısayolları ve bağlantı durumu tek panelde. Görüşme sırasında devralma ve sonlandırma düğmeleri görünür. Sağ tıklama klasik menüyü açar. Ayarlarda bölümler sol kenar çubuğundan seçilir.
 - **0.9.6 (42)** — Basit mesajlar kısa bir onayla alınır. Notta tespit edilen mesajlar dökümden alıntılanır. Canlı ses için app.log tahmini ses başlangıcından kuyruğun temizlenmesine ve ilk sessiz Mac çıkış bloğuna kadar geçen süreleri gösterir. Telefon hattındaki gecikme dahil değildir.
 - **0.9.5 (41)** — Açılışta GPT-Live yedeği, kritik bilgilerin teyidi, ikinci modelle özet kontrolü, Performans sekmesi ve çevrimdışı ses örnekleri eklendi. Whisper Small yerine Turbo kullanılır.
 - **0.9.4 (40)** — Gemini metin desteği eklendi. Ses ve metin modelleri ayrı seçilebilir. OpenAI anahtarının süresi dolduğunda uygulama yenileme uyarısı verir.

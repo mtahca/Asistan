@@ -10,14 +10,14 @@ ZIP yalnızca uygulamayı içerir. API anahtarları, notlar, kişiselleştirme, 
 
 ## Normal uygulama olarak kurulum
 
-1. ZIP'i diğer Mac'e aktarıp açın. **Asistan.app** dosyasını **Uygulamalar** klasörüne sürükleyin. İlk açılıştan önce taşıyın; ZIP içinden veya geçici bir klasörden çalıştırmayın.
-2. Uygulamalar'dan Asistan'a çift tıklayın. Asistan menü çubuğunda çalışır. Pencere kapanırsa uygulamaya yeniden çift tıklayarak **Kurulum ve durum** ekranını açabilirsiniz. Üstte **Sürüm 0.9.0 · Derleme 36** (ya da kurduğunuz sürüm) görünmelidir.
-3. **Ortamı kur (internet gerekir)** düğmesine basın. Python 3.12 ve çevrimiçi ses için gereken hafif paketler kurulur; Whisper ve EMA gibi yerel modeller indirilmez. Yerel ses isterseniz sonra **Yerel modeller** sekmesinden **Yerel modelleri kur** düğmesine basın. İlerlemeyi **Kurulum ayrıntıları** sekmesinden izleyin ve **Ortam kuruldu** mesajını bekleyin.
-4. **Modeller ve API anahtarları…** ekranında görüşme ve özet modelini seçip gereken Anthropic ve/veya OpenAI anahtarını girin. Anahtarlar ve kişiselleştirme ayarları paketle taşınmaz.
-5. **Ses ayarları…** ekranında **Ses sürücüsünü kur** düğmesine basın ve yönetici parolasını girin. **Sistem sesi kaydetme** iznini verin (gerekirse Mac'i yeniden başlatın). FaceTime/WhatsApp/Telefon mikrofonunu **Asistan Sanal Mikrofon** seçin; hoparlörü gerçek hoparlör veya kulaklık olarak bırakın. Loopback ve BlackHole gerekmez.
-6. **İzinleri iste** düğmesiyle mikrofon ve erişilebilirlik izinlerini tamamlayın. Rehber izni isteğe bağlıdır. Erişilebilirlik listesinde **Uygulamalar'daki Asistan** görünmelidir.
-7. **Asistan'ı başlat** düğmesine basın. **Asistan hazır** ve **Whisper ve Türkçe ses sınandı** göründükten sonra isterseniz **Seçili modellerin bağlantısını sına** ile model erişimini doğrulayın. Bu test küçük, ücretli bir API isteği gönderir; görüşme içeriği göndermez.
-8. Önceki Mac'te Asistan'ı kapatın ve yeni Mac'e bir deneme araması yapın. WhatsApp ile iPhone/FaceTime'ı ayrı ayrı deneyin.
+Hazır paketin macOS gereksinimi derlendiği sisteme bağlıdır. 0.9.8 (44) için hazırlanan aktarım paketi Apple Silicon ve macOS 27.2 veya üzerini gerektirir.
+
+1. Asistan açıksa menü çubuğundan çıkın. ZIP’i açıp Asistan.app’i Uygulamalar klasörüne taşıyın. Önceki sürüm varsa değiştirebilirsiniz. Uygulamayı oradan açın.
+2. Menü çubuğundaki telefon simgesinden Ayarlar’ı açın. Durum ekranında “Asistan hazır” görüyorsanız mevcut kurulumunuzu kullanabilirsiniz. İlk kurulumda sol alttaki Kurulum bölümüne gidin. “Ortamı kur” düğmesine basıp kurulum günlüğünde işlemin bitmesini bekleyin. Gemini Live için yerel ses modelleri gerekmez.
+3. Modeller → Görüşme ve ses bölümünden modellerinizi seçin. API anahtarları sekmesine seçili sağlayıcıların anahtarlarını girip “Kaydet ve uygula”ya basın. Gemini 4 Live için Google Gemini anahtarı gerekir. GPT-Live yedeğini açarsanız OpenAI anahtarı da gerekir.
+4. Ses aygıtları bölümünden gerekiyorsa ses sürücüsünü kurun. Durum → İzinleri iste ile mikrofon ve erişilebilirlik izinlerini tamamlayın. İstenirse sistem sesi kaydetme izni verin. Rehber isteğe bağlıdır.
+5. Durum bölümünde “Asistan’ı başlat”a basın ve “Asistan hazır” yazısını kontrol edin. “Bağlantıyı sına” küçük bir API ücreti oluşturabilir. iPhone kullanıyorsanız iPhone ve Odak ekranındaki yeni QR koduyla eşleştirin.
+6. Deneme aramasından önce diğer Mac’te Asistan’ı kapatın. İlk denemede “Bana sor” modunu kullanın.
 
 Xcode, Homebrew veya elle kurulmuş Python gerekmez; uygulama kendi konuşma ortamını hazırlar. Kullanıcı verileri o Mac'te `~/Documents/Asistan Data` klasöründe oluşturulur. Başka bir Mac'in Python ortamını kopyalamayın.
 
@@ -26,7 +26,7 @@ Taşımak istediğiniz ayarlar varsa yalnızca şu dosyaları kopyalayın: `~/Do
 ## Bilgisayar gereklilikleri
 
 - **Apple Silicon** (M1 ve sonrası) gerekir; Intel Mac desteklenmez. Alt sınır macOS 14.2'dir (arayanın sesini dinleme için gerekli).
-- Asistan yerel ortamı, üç ses aygıtını, erişilebilirlik ve mikrofon izinlerini ve model/anahtar ayarlarını kontrol eder. Kurulum, Whisper ile kısa bir tanıma ve EMA ile ses üretimi denenmeden başarılı sayılmaz.
+- Asistan yerel ortamı, üç ses aygıtını, erişilebilirlik ve mikrofon izinlerini ve model/anahtar ayarlarını kontrol eder. Yerel ses kurulumu ayrıca Whisper ve EMA modellerini sınar.
 - Aygıt adlarının bulunması, arama uygulamalarındaki mikrofon seçiminin doğru olduğunu göstermez; bunu ayrıca kontrol edin.
 - Paket API anahtarlarını, kişisel görüşmeleri, Python ortamını ve model önbelleklerini içermez.
 
@@ -75,7 +75,7 @@ Aşağıdaki talimatı diğer bilgisayardaki bir yapay zekâ kodlama asistanına
 
 ## GPT-Live 1.1 modu
 
-Varsayılan ses modu **Gemini Live**'dır (0.9.1 ve sonrası). Başka bir mod için **Modeller ve API anahtarları** ekranında **Ses modu**nu değiştirebilirsiniz. GPT-Live için OpenAI anahtarı gerekir; arka plan/özet için Claude seçiliyse Anthropic anahtarı da gerekir. Bu modda kurulum yalnızca ses bağlantısı ortamını hazırlar; Whisper ve EMA indirilmez. Sonradan yerel moda dönerseniz tam kurulum gerekir. GPT-Live modunda görüşme sesi OpenAI'ye gider.
+Varsayılan ses modu **Gemini Live**'dır (0.9.1 ve sonrası). Başka bir mod için **Modeller → Görüşme ve ses** ekranında **Ses modu**nu değiştirebilirsiniz. GPT-Live için OpenAI anahtarı gerekir; arka plan/özet için Claude seçiliyse Anthropic anahtarı da gerekir. Bu modda kurulum yalnızca ses bağlantısı ortamını hazırlar; Whisper ve EMA indirilmez. Sonradan yerel moda dönerseniz tam kurulum gerekir. GPT-Live modunda görüşme sesi OpenAI'ye gider.
 
 ## Asistan Mobile ve Odak
 
