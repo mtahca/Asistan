@@ -1,4 +1,4 @@
-# Asistan 0.9.1
+# Asistan 0.9.2
 
 macOS menü çubuğunda çalışan yapay zekâ telefon asistanı. iPhone–Mac arama aktarımıyla gelen Telefon/FaceTime ve WhatsApp masaüstü sesli aramalarını karşılar, arayanla Türkçe konuşur ve görüşme notu çıkarır. Görüşmeyi canlı metinden izleyebilir, asistana not gönderebilir, görüşmeyi devralabilir veya sonlandırabilirsiniz. Aynı işleri **Asistan Mobile** ile iPhone'dan da yapabilirsiniz.
 
@@ -106,7 +106,11 @@ bash test.sh
 
 Testler kurulu Python ortamını kullanır (`~/Documents/Asistan Data/.venv`). Başka bir ortam için `ASISTAN_PYTHON` değişkenine Python çalıştırıcısının tam yolunu verin. Kapsam ve canlı doğrulama sınırları: [DOGRULAMA.md](DOGRULAMA.md). Mimari: [INCELEME.md](INCELEME.md). Paketlenmiş WebSocket kitaplığının lisansı `vendor/websocket_client-1.9.2.dist-info/licenses/LICENSE` içindedir.
 
+Mac ekranlarını örnek verilerle denemek için `bash tests/check-ui.sh` çalıştırın. Test, oturum açılmış bir macOS masaüstü gerektirir. Uygulamayı başlatmadan canlı görüşmeyi, geçmişi ve küçük ayarlar penceresini sınar.
+
 ## Sürüm geçmişi
+
+- **0.9.2 (38)** — Canlı görüşmede arayan ve süre ayrı gösterilir. Geçersiz talimatlar gönderilmez. Geçmişte Özet, Döküm, Notlar ve Tümü bölümlerini ayrı ayrı okuyabilir ve kopyalayabilirsiniz. Son 500 kayıt arka planda yüklenir. Arama Türkçe harflerin düz Latin karşılıklarını da bulur. Ayarlar penceresi küçültülebilir ve kaydırılabilir. Kullanıcı görüşmeyi devraldığında iPhone’dan gelen duraklatma komutları engellenir.
 
 - **0.9.1** — İlk kurulumda yerel model indirilmez: varsayılan ses modu **Gemini Live** oldu, **Ortamı kur** yalnızca hafif çevrimiçi paketleri kurar. Kurulum ekranına **Yerel modeller** sekmesi eklendi: indirilmiş modelleri (ad, boyut, tarih, sürüm) ve ema-lightning paket sürümünü listeler, **Yerel modelleri kur** ile Whisper ve EMA isteğe bağlı indirilir, **Güncellemeleri denetle / Güncelle** PyPI ve Hugging Face'teki yeni sürümleri bulur, kurar ve sınar; sınama geçmezse eski sürüme döner. Güncellenen paket sürümü `local_overrides.txt` ile saklanır, **Ortamı onar** onu geri almaz.
 - **0.9.0** — Loopback gerekmez: Asistan kendi ses sürücüsünü (Asistan Sanal Çıkış, Asistan Sanal Mikrofon) Ses ayarlarındaki **Ses sürücüsünü kur** düğmesiyle kurar ve arayanın sesi için **Asistan Dinleme** aygıtını kendisi oluşturur. Aynı anda yalnızca bir Asistan çalışır: Uygulamalar klasöründeki kopya açılınca başka bir kopyayı kapatır, başka bir kopya ise Asistan zaten açıksa uyarıp kapanır; böylece aynı aramayı iki uygulama karşılamaz. GPT-Live ve Gemini Live bağlantısında okuma ve yazmayı artık tek bir iş parçacığı yapar (eskiden iki iş parçacığı aynı TLS bağlantısını kullanıyor ve görüşme 18-30 saniyede bir kopuyordu). Bağlantı 10 saniyede bir ping ile açık tutulur; her kopmada app.log'a kapanış kodu ve son alım/gönderim/pong süreleri yazılır.

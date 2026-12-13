@@ -1,73 +1,120 @@
 import Cocoa
 
-extension AppDelegate {
-    // MARK: Canlı görüşme metni
-
+extension AppDelegate: NSTextFieldDelegate {
     func buildLiveWindow() {
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 570),
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 590, height: 600),
                          styleMask: [.titled, .closable, .resizable, .miniaturizable],
                          backing: .buffered, defer: false)
-        w.title = "Asistan — Canlı görüşme"
+        w.title = "Canlı görüşme"
         w.level = .floating
         w.isReleasedWhenClosed = false
         w.collectionBehavior = [.canJoinAllSpaces]
-        w.minSize = NSSize(width: 480, height: 400)
-        let cb = w.contentView!.bounds
+        w.contentMinSize = NSSize(width: 490, height: 360)
+        let content = w.contentView!, b = content.bounds
+        func add(_ view: NSView, _ frame: NSRect, _ mask: NSView.AutoresizingMask = []) {
+            view.frame = frame
+            view.autoresizingMask = mask
+            content.addSubview(view)
+        }
+        liveIcon.symbolConfiguration = .init(pointSize: 26, weight: .medium)
+        add(liveIcon, NSRect(x: 16, y: b.height - 54, width: 38, height: 38), [.minYMargin])
+        liveName.font = .systemFont(ofSize: 18, weight: .semibold)
+        liveName.lineBreakMode = .byTruncatingTail
+        add(liveName, NSRect(x: 64, y: b.height - 35, width: b.width - 186, height: 24), [.width, .minYMargin])
         liveStatus = NSTextField(labelWithString: "Görüşme bekleniyor")
-        liveStatus.frame = NSRect(x: 12, y: cb.height - 28, width: cb.width - 24, height: 20)
-        liveStatus.autoresizingMask = [.width, .minYMargin]
-        liveStatus.textColor = .secondaryLabelColor; w.contentView!.addSubview(liveStatus)
-        let sv = NSScrollView(frame: NSRect(x: 0, y: 86, width: cb.width, height: cb.height - 120))
-        sv.hasVerticalScroller = true
-        sv.autoresizingMask = [.width, .height]
+        liveStatus.textColor = .secondaryLabelColor
+        liveStatus.lineBreakMode = .byTruncatingTail
+        add(liveStatus, NSRect(x: 64, y: b.height - 56, width: b.width - 180, height: 19), [.width, .minYMargin])
+        liveTimer.font = .monospacedDigitSystemFont(ofSize: 21, weight: .medium)
+        liveTimer.alignment = .right
+        add(liveTimer, NSRect(x: b.width - 114, y: b.height - 48, width: 96, height: 28), [.minXMargin, .minYMargin])
 
-        let field = NSTextField(frame: NSRect(x: 10, y: 12, width: cb.width - 114, height: 26))
-        field.placeholderString = "Asistan’a not yaz; ! ile başlayan komut arayana söylenmez (Enter)"
-        field.autoresizingMask = [.width]
-        field.target = self
-        field.action = #selector(sendNote)
-        w.contentView!.addSubview(field)
-        noteField = field
-        let send = NSButton(title: "Gönder", target: self, action: #selector(sendNote))
-        send.bezelStyle = .rounded
-        send.frame = NSRect(x: cb.width - 92, y: 10, width: 82, height: 30)
-        send.autoresizingMask = [.minXMargin]
-        w.contentView!.addSubview(send); sendButton = send
-        let endBtn = NSButton(title: "Sonlandır", target: self, action: #selector(endSession))
-        endBtn.bezelStyle = .rounded
-        endBtn.frame = NSRect(x: cb.width - 110, y: 48, width: 100, height: 30)
-        endBtn.autoresizingMask = [.minXMargin]
-        w.contentView!.addSubview(endBtn); endButton = endBtn
-        let take = NSButton(title: "Devral", target: self, action: #selector(takeOver))
-        take.bezelStyle = .rounded
-        take.bezelColor = .systemOrange
-        take.frame = NSRect(x: cb.width - 218, y: 48, width: 100, height: 30)
-        take.autoresizingMask = [.minXMargin]
-        w.contentView!.addSubview(take); takeButton = take
-        let copy = NSButton(title: "Kopyala", target: self, action: #selector(copyTranscript))
-        copy.bezelStyle = .rounded; copy.toolTip = "Canlı metni panoya kopyala"
-        copy.frame = NSRect(x: 10, y: 48, width: 90, height: 30)
-        w.contentView!.addSubview(copy)
-        let presets = NSPopUpButton(frame: NSRect(x: 106, y: 50, width: 150, height: 26), pullsDown: true)
-        quickNotePopup = presets; rebuildQuickNotes()
-        presets.target = self; presets.action = #selector(chooseQuickNote(_:))
-        presets.toolTip = "Seçilen not yazı alanına eklenir; Enter ile gönderin."
-        w.contentView!.addSubview(presets)
-        let tv = NSTextView(frame: sv.bounds)
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        add(scroll, NSRect(x: 0, y: 118, width: b.width, height: b.height - 188), [.width, .height])
+        // TextKit 1 lays out the NSTextTableBlock margins used by the transcript.
+        let tv = NSTextView(usingTextLayoutManager: false)
+        tv.frame = scroll.bounds
         tv.isEditable = false
         tv.isRichText = true
         tv.isVerticallyResizable = true
         tv.autoresizingMask = [.width]
-        tv.textContainerInset = NSSize(width: 10, height: 10)
+        tv.textContainerInset = NSSize(width: 16, height: 16)
         tv.textContainer?.widthTracksTextView = true
-        sv.documentView = tv
-        w.contentView!.addSubview(sv)
-        if let s = NSScreen.main {
-            let f = s.visibleFrame
-            w.setFrameOrigin(NSPoint(x: f.maxX - 580, y: f.maxY - 600))
-        }
-        liveWindow = w
+        scroll.documentView = tv
         liveText = tv
+        liveEmpty.alignment = .center
+        liveEmpty.font = .systemFont(ofSize: 15, weight: .medium)
+        liveEmpty.textColor = .secondaryLabelColor
+        add(liveEmpty, NSRect(x: 18, y: scroll.frame.midY - 12, width: b.width - 36, height: 24), [.width, .minYMargin, .maxYMargin])
+        func button(_ title: String, _ symbol: String, _ action: Selector, _ x: CGFloat, _ width: CGFloat, right: Bool) -> NSButton {
+            let button = NSButton(title: title, target: self, action: action)
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            button.imagePosition = .imageLeading
+            add(button, NSRect(x: x, y: 78, width: width, height: 30), right ? [.minXMargin] : [])
+            return button
+        }
+        liveCopy = button("Kopyala", "doc.on.doc", #selector(copyTranscript), 10, 102, right: false)
+        _ = button("Geçmiş", "clock.arrow.circlepath", #selector(showHistory), 114, 96, right: false)
+        takeButton = button("Devral", "mic.fill", #selector(takeOver), b.width - 241, 101, right: true)
+        takeButton.toolTip = "Mac mikrofonuyla görüşmeye katıl"
+        endButton = button("Sonlandır", "phone.down.fill", #selector(endSession), b.width - 138, 128, right: true)
+        endButton.hasDestructiveAction = true
+        quickNotePopup = NSPopUpButton(frame: .zero, pullsDown: true)
+        rebuildQuickNotes()
+        quickNotePopup.target = self
+        quickNotePopup.action = #selector(chooseQuickNote(_:))
+        add(quickNotePopup, NSRect(x: 10, y: 38, width: 126, height: 30))
+        noteField = NSTextField()
+        noteField.placeholderString = "Asistana talimat yaz"
+        noteField.bezelStyle = .roundedBezel
+        noteField.controlSize = .large
+        noteField.font = .systemFont(ofSize: 14)
+        noteField.target = self
+        noteField.action = #selector(sendNote)
+        noteField.delegate = self
+        (noteField.cell as? NSTextFieldCell)?.sendsActionOnEndEditing = false
+        add(noteField, NSRect(x: 142, y: 37, width: b.width - 252, height: 32), [.width])
+        sendButton = NSButton(title: "Gönder", target: self, action: #selector(sendNote))
+        sendButton.bezelColor = .controlAccentColor
+        add(sendButton, NSRect(x: b.width - 102, y: 38, width: 92, height: 30), [.minXMargin])
+        liveHint.font = .systemFont(ofSize: 12)
+        liveHint.lineBreakMode = .byTruncatingTail
+        add(liveHint, NSRect(x: 16, y: 10, width: b.width - 32, height: 18), [.width])
+        if !w.setFrameUsingName("AsistanLiveV2"), let screen = NSScreen.main {
+            let f = screen.visibleFrame
+            w.setFrameTopLeftPoint(NSPoint(x: max(f.minX, f.maxX - w.frame.width - 18), y: f.maxY - 18))
+        }
+        w.setFrameAutosaveName("AsistanLiveV2")
+        liveWindow = w
+    }
+
+    func controlTextDidChange(_ obj: Notification) { updateNoteControls() }
+
+    func updateNoteControls() {
+        let length = noteField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count
+        let enabled = busy && inSession && sessionID != nil && stoppingDeadline == nil
+        noteField.isEnabled = enabled
+        quickNotePopup.isEnabled = enabled
+        sendButton.isEnabled = enabled && (1...1000).contains(length)
+        liveHint.textColor = enabled && length > 1000 ? .systemRed : .secondaryLabelColor
+        if !enabled { liveHint.stringValue = "Asistan görüşmedeyken talimat gönderebilirsiniz." }
+        else if length > 1000 { liveHint.stringValue = "Talimat çok uzun (\(length)/1000). Göndermek için kısaltın." }
+        else { liveHint.stringValue = "Enter ile gönderin. ! ile başlayan talimat arayana okunmaz." + (length > 800 ? "   \(length)/1000" : "") }
+    }
+
+    func updateLiveHeader(clock: String, detail: String) {
+        let started = sessionStarted != nil
+        liveName.stringValue = started ? (sessionCaller.isEmpty ? "Bilinmeyen arayan" : sessionCaller) : "Canlı görüşme"
+        liveName.toolTip = liveName.stringValue
+        liveTimer.stringValue = clock
+        liveStatus.stringValue = detail
+        liveStatus.toolTip = detail
+        liveIcon.image = NSImage(systemSymbolName: started && liveSource == .whatsapp ? "message.circle.fill" : "phone.circle.fill", accessibilityDescription: nil)
+        liveIcon.contentTintColor = humanCallActive ? .systemPurple : (inSession ? .systemGreen : .secondaryLabelColor)
+        liveEmpty.isHidden = !liveText.string.isEmpty
+        liveCopy.isEnabled = liveEmpty.isHidden
+        updateNoteControls()
     }
 
     /// Notes are edited in Kişiselleştirme; the first item is the pull-down's title.
@@ -78,9 +125,11 @@ extension AppDelegate {
     @objc func chooseQuickNote(_ sender: NSPopUpButton) {
         guard let text = sender.selectedItem?.representedObject as? String else { return }
         noteField.stringValue = text
+        updateNoteControls()
         liveWindow.makeFirstResponder(noteField)
     }
     @objc func copyTranscript() {
+        guard !liveText.string.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(liveText.string, forType: .string)
     }
@@ -110,7 +159,7 @@ extension AppDelegate {
             }
         }
         liveText.string = ""
-        appendLiveNote(liveCallerHeading)
+        if !liveCallerHeading.isEmpty { appendLiveNote(liveCallerHeading) }
         for row in liveRows {
             let speaker = row["speaker"] as? String ?? ""
             appendLive(speaker, row["text"] as? String ?? "", color: speaker == "Arayan" ? .systemBlue : .systemGreen)
@@ -149,8 +198,10 @@ extension AppDelegate {
         a.append(NSAttributedString(string: speaker + (stamp.isEmpty ? "" : "  " + stamp) + "\n", attributes: [
             .font: NSFont.boldSystemFont(ofSize: 12), .foregroundColor: color, .paragraphStyle: style]))
         a.append(NSAttributedString(string: text + "\n", attributes: [
-            .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.labelColor, .paragraphStyle: style]))
+            .font: NSFont.systemFont(ofSize: 15), .foregroundColor: NSColor.labelColor, .paragraphStyle: style]))
         a.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 6)]))
+        liveEmpty.isHidden = true
+        liveCopy.isEnabled = true
         liveText.textStorage?.append(a)
         scrollLiveIfFollowing()
     }
@@ -163,6 +214,8 @@ extension AppDelegate {
             mobile.append(kind: text.contains("Arayan araya girdi") ? "interrupted" : "note", speaker: "", text: text)
         }
         let centered = NSMutableParagraphStyle(); centered.alignment = .center
+        liveEmpty.isHidden = true
+        liveCopy.isEnabled = true
         liveText.textStorage?.append(NSAttributedString(string: text + "\n\n", attributes: [
             .font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor, .paragraphStyle: centered]))
         scrollLiveIfFollowing()
@@ -170,7 +223,9 @@ extension AppDelegate {
 
     /// Yazılan notu çalışan ajana iletir; ajan bunu konuşmanın akışında arayana söyler
     @objc func sendNote() {
-        if deliverNote(noteField.stringValue, fromPhone: false) { noteField.stringValue = "" }
+        updateNoteControls()
+        guard sendButton.isEnabled else { return }
+        if deliverNote(noteField.stringValue, fromPhone: false) { noteField.stringValue = ""; updateNoteControls() }
     }
     @discardableResult func deliverNote(_ raw: String, fromPhone: Bool) -> Bool {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)

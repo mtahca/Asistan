@@ -191,7 +191,9 @@ final class MobileBridge {
         if command == .ping { client.send(["t": "pong"]); return }
         // Pausing needs no call context: it is allowed with no call at all.
         if case .pause(let on) = command {
-            guard client.allowCommand(), command.allowed(ringing: false, inSession: state["inSession"] as? Bool ?? false, paused: paused, stopping: stopping) else {
+            guard client.allowCommand(),
+                  command.allowed(ringing: false, inSession: state["inSession"] as? Bool ?? false,
+                                  paused: paused, stopping: stopping, humanCall: state["humanCall"] as? Bool ?? false) else {
                 notice("Duraklatma görüşme sırasında değiştirilemez.", to: client); return
             }
             onPause?(on); return

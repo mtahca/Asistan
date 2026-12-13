@@ -115,12 +115,12 @@ enum MobileCommand: Equatable {
         default: return nil // no arbitrary execution or outgoing calls
         }
     }
-    func allowed(ringing: Bool, inSession: Bool, paused: Bool, stopping: Bool) -> Bool {
+    func allowed(ringing: Bool, inSession: Bool, paused: Bool, stopping: Bool, humanCall: Bool = false) -> Bool {
         switch self {
         case .ping: return true
         case .answer: return ringing && !inSession && !paused && !stopping
         case .note, .end: return inSession && !stopping
-        case .pause: return !inSession && !stopping  // a paired phone may pause answering any time
+        case .pause: return !inSession && !humanCall && !stopping
         }
     }
 }

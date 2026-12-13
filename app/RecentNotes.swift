@@ -62,3 +62,38 @@ enum RecentNotes {
         return when + " · " + shown
     }
 }
+
+/// Local search index. Keep the original Markdown intact for copying and TextEdit.
+struct CallDocument {
+    let note: RecentNote
+    let text: String
+    let sections: [String]
+    let index: String
+    let caller: String
+    let time: String
+
+    init(note: RecentNote, text: String) {
+        self.note = note
+        self.text = text
+        let parts = note.title.components(separatedBy: " · ")
+        time = parts.first ?? ""
+        caller = parts.dropFirst().joined(separator: " · ")
+        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n")
+        func section(_ heading: String, toEnd: Bool = false) -> String {
+            guard let start = normalized.range(of: "## " + heading + "\n", options: .anchored)
+                ?? normalized.range(of: "\n## " + heading + "\n") else { return "" }
+            let body = normalized[start.upperBound...]
+            let end = toEnd ? body.endIndex : (body.range(of: "\n## ")?.lowerBound ?? body.endIndex)
+            return body[..<end].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        sections = [section("Özet"), section("Döküm", toEnd: true), section("Kullanıcının notları"), text]
+        index = Self.searchKey(note.title + " " + text)
+    }
+
+    static func searchKey(_ value: String) -> String {
+        value.lowercased(with: Locale(identifier: "tr_TR"))
+            .folding(options: .diacriticInsensitive, locale: Locale(identifier: "en_US_POSIX"))
+            .replacingOccurrences(of: "ı", with: "i")
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+    }
+}

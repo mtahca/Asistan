@@ -51,6 +51,13 @@ import Foundation
         check(!MobileCommand.end.allowed(ringing: false, inSession: true, paused: false, stopping: true))
         check(!MobileCommand.note("x").allowed(ringing: false, inSession: false, paused: false, stopping: false))
         check(MobileCommand.note("x").allowed(ringing: false, inSession: true, paused: false, stopping: false))
+        for value in [true, false] {
+            let command = MobileCommand.pause(value)
+            check(command.allowed(ringing: false, inSession: false, paused: !value, stopping: false))
+            check(!command.allowed(ringing: false, inSession: false, paused: !value, stopping: false, humanCall: true))
+            check(!command.allowed(ringing: false, inSession: true, paused: !value, stopping: false))
+            check(!command.allowed(ringing: false, inSession: false, paused: !value, stopping: true))
+        }
         var live = MobileTranscript()
         live.replace([("caller", "Arayan", "Merha")]); let first = live.lines[0]["id"] as! Int
         live.replace([("caller", "Arayan", "Merhaba")]); check(live.lines.count == 1)

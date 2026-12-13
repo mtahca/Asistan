@@ -92,6 +92,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var takeButton: NSButton!
     var sendButton: NSButton!
     var liveStatus: NSTextField!
+    let liveName = NSTextField(labelWithString: "")
+    let liveIcon = NSImageView()
+    let liveTimer = NSTextField(labelWithString: "")
+    let liveHint = NSTextField(labelWithString: "")
+    let liveEmpty = NSTextField(labelWithString: "Görüşme başladığında konuşma burada görünür.")
+    var liveCopy: NSButton!
     var sessionStarted: Date?
     var sessionFinished: Date?
     var liveSource: CallSource?
@@ -182,11 +188,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         mainMenu.addItem(applicationItem)
         let editItem = NSMenuItem()
         mainMenu.addItem(editItem)
-        let edit = NSMenu(title: "Edit")
-        edit.addItem(NSMenuItem(title: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-        edit.addItem(NSMenuItem(title: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
-        edit.addItem(NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-        edit.addItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        let edit = NSMenu(title: "Düzen")
+        edit.addItem(NSMenuItem(title: "Kes", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        edit.addItem(NSMenuItem(title: "Kopyala", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        edit.addItem(NSMenuItem(title: "Yapıştır", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        edit.addItem(NSMenuItem(title: "Tümünü Seç", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
         editItem.submenu = edit
         NSApp.mainMenu = mainMenu
         buildStatusItem()
@@ -349,7 +355,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusLine.isEnabled = false; menu.addItem(statusLine); menu.addItem(.separator())
         func item(_ title: String, _ action: Selector, _ targetMenu: NSMenu = menu, key: String = "") -> NSMenuItem {
             let view = NSMenuItem(title: title, action: action, keyEquivalent: key)
-            view.target = self; targetMenu.addItem(view); return view
+            view.target = self
+            targetMenu.addItem(view)
+            return view
         }
         let answerHeader = NSMenuItem(title: "Gelen aramalar", action: nil, keyEquivalent: ""); answerHeader.isEnabled = false
         menu.addItem(answerHeader)
@@ -359,19 +367,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         refreshAnswerMenu()
         mobileItem = item("iPhone ve Odak…", #selector(showMobileSettings))
+        mobileItem.image = NSImage(systemSymbolName: "iphone", accessibilityDescription: nil)
         refreshMobileMenu()
         menu.addItem(.separator())
-        _ = item("Canlı görüşmeyi aç", #selector(openLiveWindow))
+        item("Canlı görüşmeyi aç", #selector(openLiveWindow)).image = NSImage(systemSymbolName: "waveform", accessibilityDescription: nil)
         takeItem = item("Görüşmeyi devral", #selector(takeOver), key: "d")
         endItem = item("Aramayı sonlandır", #selector(endSession), key: "e")
+        takeItem.image = NSImage(systemSymbolName: "mic", accessibilityDescription: nil)
+        endItem.image = NSImage(systemSymbolName: "phone.down", accessibilityDescription: nil)
+        menu.addItem(.separator())
         lastNoteItem = item("Son notu aç", #selector(openLastNote)); lastNoteItem.isEnabled = false
         let recentItem = NSMenuItem(title: "Son görüşmeler", action: nil, keyEquivalent: "")
+        recentItem.image = NSImage(systemSymbolName: "clock", accessibilityDescription: nil)
+        lastNoteItem.image = NSImage(systemSymbolName: "note.text", accessibilityDescription: nil)
         recentMenu = NSMenu(); recentMenu.autoenablesItems = false; recentMenu.delegate = self
         recentItem.submenu = recentMenu; menu.addItem(recentItem)
-        _ = item("Tüm görüşmeler…", #selector(showHistory))
+        item("Tüm görüşmeler…", #selector(showHistory)).image = NSImage(systemSymbolName: "clock.arrow.circlepath", accessibilityDescription: nil)
         menu.addItem(.separator())
-        _ = item("Ayarlar…", #selector(showSetup), key: ",")
-        _ = item("Kişiselleştirme ve hazır notlar…", #selector(showPersonalization))
+        item("Ayarlar…", #selector(showSetup), key: ",").image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        item("Kişiselleştirme ve hazır notlar…", #selector(showPersonalization)).image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
         let advancedItem = NSMenuItem(title: "Diğer seçenekler", action: nil, keyEquivalent: "")
         let advanced = NSMenu(); advanced.autoenablesItems = false
         liveItem = item("Görüşme sırasında canlı metni göster", #selector(toggleLive), advanced)
@@ -429,15 +443,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let active = busy && sessionID != nil && stoppingDeadline == nil
         endItem.isEnabled = active; endButton.isEnabled = active
         takeItem.isEnabled = active && inSession; takeButton.isEnabled = active && inSession
-        sendButton.isEnabled = active && inSession; noteField.isEnabled = active && inSession
         if let started = sessionStarted {
             if !busy && sessionFinished == nil { sessionFinished = Date() }
             let seconds = max(0, Int((sessionFinished ?? Date()).timeIntervalSince(started)))
             let source = liveSource == .whatsapp ? "WhatsApp" : "Telefon / FaceTime"
             let clock = String(format: "%02d:%02d", seconds / 60, seconds % 60)
-            liveStatus.stringValue = source + " · " + clock + " · " + (busy ? (humanCallActive ? "Siz görüşmedesiniz" : "Asistan görüşmede") : "Görüşme bitti")
+            updateLiveHeader(clock: clock, detail: source + " · " + (busy ? (humanCallActive ? "Siz görüşmedesiniz" : "Asistan görüşmede") : "Görüşme bitti"))
             if inSession || humanCallActive { callTitle = " " + clock }
-        }
+        } else { updateLiveHeader(clock: "", detail: text) }
         statusItem.button?.title = callTitle
         if panel.isVisible {
             answerButton.isEnabled = agentReady && !busy && !paused && accessibility && microphone && loopbackAudioReady()
@@ -905,7 +918,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             humanCallActive = reason == "takeover" && (event["bridge_active"] as? Bool == true)
             inSession = false; busy = humanCallActive; agentReady = !humanCallActive
             connectionDeadline = nil; sessionWatchdog = nil; stoppingDeadline = nil
-            if let path = event["path"] as? String, validNotePath(path) { lastNotePath = path }
+            if let path = event["path"] as? String, validNotePath(path) {
+                lastNotePath = path
+                publishHistory(fresh: false)
+            }
                 if reason == "route_lost" { notify("Ses hattı değişti", "Asistan konuşmayı durdurdu; aramayı arama uygulamasından devralabilirsiniz.") }
             if reason == "takeover" || tookOver { tookOver = false }
             else if ["completed", "silence", "time_limit"].contains(reason) {
@@ -931,6 +947,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         catch { logLine("Ajan komutu iletilemedi"); return false }
     }
     func publishHistory(fresh: Bool) {
+        if historyWindow?.window.isVisible == true { historyWindow?.reload() }
         mobile.setHistory(RecentNotes.historyItems(in: projectDir.appendingPathComponent("notlar")), fresh: fresh)
     }
     func quickNotesChanged() {

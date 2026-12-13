@@ -9,6 +9,10 @@ protocol SettingsPane: AnyObject {
     func paneClosed()
 }
 
+private final class SettingsDocument: NSView {
+    override var isFlipped: Bool { true }
+}
+
 /// One window with a tab per settings area instead of five separate windows.
 final class SettingsWindow: NSObject, NSWindowDelegate, NSTabViewDelegate {
     let window: NSWindow
@@ -17,8 +21,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTabViewDelegate {
     private var prepared: Set<String> = []
 
     override init() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 660, height: 790), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        let height = min(790, max(400, (NSScreen.main?.visibleFrame.height ?? 860) - 70))
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 674, height: height), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Asistan — Ayarlar"; window.isReleasedWhenClosed = false
+        window.contentMinSize = NSSize(width: 674, height: 380)
         tabs = NSTabView(frame: window.contentView!.bounds.insetBy(dx: 6, dy: 6))
         tabs.autoresizingMask = [.width, .height]
         super.init()
@@ -28,12 +34,17 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTabViewDelegate {
     func add(_ id: String, _ label: String, _ pane: SettingsPane) {
         guard let content = pane.window.contentView else { return }
         pane.window.contentView = NSView()
-        let container = NSView(frame: tabs.contentRect)
-        // Panes were laid out for their own windows: keep them top-centred in the tab.
-        content.setFrameOrigin(NSPoint(x: max(0, (container.bounds.width - content.frame.width) / 2),
-                                       y: container.bounds.height - content.frame.height))
-        content.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin]
-        container.addSubview(content)
+        let container = NSScrollView(frame: tabs.contentRect)
+        container.hasVerticalScroller = true
+        container.autohidesScrollers = true
+        container.drawsBackground = false
+        let document = SettingsDocument(frame: NSRect(x: 0, y: 0, width: container.contentSize.width,
+                                                       height: content.frame.height + 12))
+        document.autoresizingMask = [.width]
+        content.setFrameOrigin(NSPoint(x: (document.bounds.width - content.frame.width) / 2, y: 6))
+        content.autoresizingMask = [.minXMargin, .maxXMargin]
+        document.addSubview(content)
+        container.documentView = document
         let item = NSTabViewItem(identifier: id); item.label = label; item.view = container
         tabs.addTabViewItem(item)
         pane.window = window
