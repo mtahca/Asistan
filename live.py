@@ -388,7 +388,8 @@ class NoiseGate:
     def process(self, frame, rms):
         """Returns (frames to send, speech flag)."""
         self.recent.append(rms)
-        if rms>self.threshold():
+        self.above_threshold = rms > self.threshold()
+        if self.above_threshold:
             out=list(self.pre)+[frame] if self.open==0 else [frame]
             self.pre.clear(); self.open=self.hang
             return out, True
@@ -412,6 +413,51 @@ class PCMPlayer:
         self.muted = False
         self.stopped = False
         self.last_audio = 0.0
+        self.onset = self.last_voice = None
+        self.pending_cut = None
+        self.measurements = deque()
+
+    def observe_voice(self, stamp):
+        # Called by the conversation thread, using capture time, not network time.
+        if self.last_voice is None or stamp - self.last_voice > 0.20:
+            self.onset = stamp
+        self.last_voice = stamp
+
+    def interrupt(self, mute=False):
+        with self.lock:
+            active = self.samples > 0
+            self._finish_cut(None)
+            self.buffers.clear()
+            self.offset = self.samples = 0
+            self.muted = mute
+            cut = time.monotonic()
+            onset = self.onset if self.last_voice is not None and cut - self.last_voice < 0.8 else None
+            self.onset = self.last_voice = None
+            if active:
+                self.pending_cut = (onset, cut)
+            else:
+                self.measurements.append({"idle": True})
+            return active
+
+    def _finish_cut(self, silent):
+        if self.pending_cut is None: return
+        onset, cut = self.pending_cut
+        self.pending_cut = None
+        fields = {}
+        if onset is not None:
+            fields["cut_ms"] = round((cut - onset)*1000)
+            if silent is not None: fields["total_ms"] = round((silent - onset)*1000)
+        if silent is not None: fields["silent_ms"] = round((silent - cut)*1000)
+        self.measurements.append(fields)
+
+    def report(self, emit, sid, final=False):
+        with self.lock:
+            if final: self._finish_cut(None)
+            if not self.measurements: return
+            items = list(self.measurements)
+            self.measurements.clear()
+        for fields in items:
+            emit("interruption_metrics", sid, **fields)
 
     def push(self, encoded):
         try:
@@ -422,6 +468,7 @@ class PCMPlayer:
             raise LiveError('GPT-Live ses biçimi okunamadı.') from None
         with self.lock:
             if self.stopped or self.muted: return
+            if len(x): self._finish_cut(None)  # New audio before a silent callback.
             if self.samples+len(x) > self.rate*self.max_seconds:
                 raise LiveError(self.overflow)
             if len(x):
@@ -438,6 +485,8 @@ class PCMPlayer:
     def callback(self,outdata,frames,time_info,status):
         outdata.fill(0)
         with self.lock:
+            if self.pending_cut is not None and not self.samples:
+                self._finish_cut(time.monotonic())
             if self.stopped or self.muted: return
             filled=0
             while filled<frames and self.buffers:
@@ -536,7 +585,7 @@ class LiveCall:
 
     def capture(self,indata,frames,time_info,status):
         if self.s.stop.is_set() or self.worker_stop.is_set(): return
-        put_latest(self.audio, indata.mean(axis=1).copy())
+        put_latest(self.audio, (time.monotonic() - frames/RATE, indata.mean(axis=1).copy()))
 
     def receive(self):
         try:
@@ -779,8 +828,10 @@ class LiveCall:
         started=time.monotonic();voiced=0;muted_until=0.0;interrupted=False
         while not self.agent._expired(self.s,started):
             if not self.errors.empty():raise LiveError(self.errors.get())
+            self.player.report(self.agent.emit, self.s.id)
             try:
-                frame=self.audio.get(timeout=0.02)
+                frame = self.audio.get(timeout=0.02)
+                stamp, frame = frame if isinstance(frame, tuple) else (time.monotonic(), frame)
                 rms=float(np.sqrt(np.mean(frame*frame)))
                 outgoing,speech=self.gate.process(frame,rms) if self.gate else ([frame],True)
                 if not speech: self.gated_frames+=1
@@ -788,11 +839,15 @@ class LiveCall:
                     pcm=(np.clip(piece,-1,1)*32767).astype('<i2').tobytes()
                     self.connection.send('session.input_audio.append',audio=base64.b64encode(pcm).decode('ascii'),drop_on_timeout=True)
                 voiced=voiced+1 if rms>self.agent.live_threshold else 0
+                if voiced == 1:
+                    self.player.onset = self.player.last_voice = None
+                if voiced: self.player.observe_voice(stamp)
                 if voiced>=10:
                     self.caller_audio_seen=True
                     self.ending=False;muted_until=time.monotonic()+0.3
-                    if self.player.busy() and not interrupted:self.agent.emit('interrupted',self.s.id);interrupted=True
-                    self.player.clear(mute=True)
+                    if not interrupted:
+                        if self.player.interrupt(mute=True): self.agent.emit('interrupted', self.s.id)
+                        interrupted = True
                 elif time.monotonic()>muted_until:
                     with self.player.lock:self.player.muted=False
                     interrupted=False
@@ -825,6 +880,7 @@ class LiveCall:
 
     def close(self):
         # Release audio before Devral; only this thread stops/closes PortAudio streams.
+        self.player.report(self.agent.emit, self.s.id, final=True)
         self.player.clear(stop=True)
         for stream in reversed(self.streams):
             try:stream.stop()

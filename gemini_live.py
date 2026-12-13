@@ -216,7 +216,7 @@ class GeminiCall:
 
     def capture(self, indata, frames, time_info, status):
         if self.s.stop.is_set() or self.worker_stop.is_set(): return
-        put_latest(self.audio, indata.mean(axis=1).copy())
+        put_latest(self.audio, (time.monotonic() - frames/INPUT_RATE, indata.mean(axis=1).copy()))
 
     def receive(self, connection, stop):
         try:
@@ -274,8 +274,7 @@ class GeminiCall:
         content = message.get('serverContent')
         if not isinstance(content, dict): return
         if content.get('interrupted'):
-            if self.player.busy(): self.agent.emit('interrupted', self.s.id)
-            self.player.clear()
+            if self.player.interrupt(): self.agent.emit('interrupted', self.s.id)
         for part in (content.get('modelTurn') or {}).get('parts') or []:
             data = (part.get('inlineData') or {}).get('data') if isinstance(part, dict) else None
             if data:
@@ -396,10 +395,14 @@ class GeminiCall:
         while not self.agent._expired(self.s, started):
             if not self.errors.empty(): raise LiveError(self.errors.get())
             if self.go_away: raise LiveError('Gemini bağlantı süresi doldu.')
+            self.player.report(self.agent.emit, self.s.id)
             try:
                 frame = self.audio.get(timeout=0.02)
+                stamp, frame = frame if isinstance(frame, tuple) else (time.monotonic(), frame)
                 rms = float(np.sqrt(np.mean(frame * frame)))
-                for piece in self.gate.process(frame, rms)[0]:
+                outgoing, _ = self.gate.process(frame, rms)
+                if self.gate.above_threshold: self.player.observe_voice(stamp)
+                for piece in outgoing:
                     pcm = (np.clip(piece, -1, 1) * 32767).astype('<i2').tobytes()
                     self.input_seconds += len(pcm) / (2 * INPUT_RATE)
                     self.connection.send(dict(realtimeInput=dict(audio=dict(data=base64.b64encode(pcm).decode('ascii'),
@@ -419,6 +422,7 @@ class GeminiCall:
                 self.s.reason = 'completed'; self.s.stop.set()
 
     def close(self):
+        self.player.report(self.agent.emit, self.s.id, final=True)
         self.player.clear(stop=True)
         for stream in reversed(self.streams):
             try: stream.stop()

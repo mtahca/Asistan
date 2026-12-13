@@ -871,6 +871,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             notify("Asistan hazırlanamadı", text); agentReady = false; localModelsReady = false; updateStatus(); return
         }
         if kind == "summary_saved" || kind == "summary_failed" {
+            logLine(kind == "summary_saved" ? "Görüşme özeti kaydedildi" : "Görüşme özeti hazırlanamadı")
             if let path = event["path"] as? String, validNotePath(path) {
                 if !busy && (lastNotePath == nil || lastNotePath == path) { lastNotePath = path }
                 notify(kind == "summary_saved" ? "Arama özeti hazır" : "Döküm kaydedildi; özet hazırlanamadı", (path as NSString).lastPathComponent)
@@ -900,7 +901,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 liveCallerHeading = "Arayan: " + sessionCaller
                 appendLiveNote(liveCallerHeading)
             }
-        case "live_status": logLine("GPT-Live: " + text)
+        case "live_status": logLine("Canlı ses: " + text)
         case "live_notice": logLine("Canlı ses: " + text); appendLiveNote(text)
         case "live_transcript":
             if let rows = event["rows"] as? [[String: Any]] {
@@ -912,7 +913,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 appendLiveNote(String(format: "GPT-Live: %.0f sn · ses oturumu yaklaşık $%.3f (arka plan/özet hariç)%@", seconds, seconds / 60 * 0.05, (event["finalized"] as? Bool == true) ? "" : " · son kullanım doğrulanamadı"))
             }
         case "transcript": appendLive(event["speaker"] as? String ?? "", text, color: (event["speaker"] as? String) == "Arayan" ? .systemBlue : .systemGreen)
-        case "interrupted": appendLiveNote("Arayan araya girdi; asistan sustu.")
+        case "interrupted":
+            appendLiveNote("Arayan araya girdi. Ses kuyruğu temizlendi.")
+            logLine("Söz kesme algılandı")
+        case "interruption_metrics":
+            if event["idle"] as? Bool == true {
+                logLine("Söz kesme sinyali sırasında ses kuyruğu boştu")
+                break
+            }
+            let labels = [("cut_ms", "başlangıçtan kesmeye"), ("silent_ms", "kesmeden sessiz bloğa"),
+                          ("total_ms", "başlangıçtan sessiz bloğa"), ("playback_end_ms", "yerel oynatma sonuna")]
+            let values = labels.compactMap { key, label -> String? in
+                guard let ms = event[key] as? Int else { return nil }
+                return label + " " + String(ms) + " ms"
+            }
+            logLine("Söz kesme süresi (Mac) " + (values.isEmpty ? "ölçülemedi" : values.joined(separator: ", ")))
         case "note_status": appendLive("Not durumu", text + " — " + (event["status"] as? String ?? ""), color: .systemPurple)
         case "error": appendLiveNote(text); logLine("Görüşme hatası: \(text)")
         case "metrics":

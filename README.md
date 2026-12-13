@@ -1,4 +1,4 @@
-# Asistan 0.9.5
+# Asistan 0.9.6
 
 macOS menü çubuğunda çalışan yapay zekâ telefon asistanı. iPhone–Mac arama aktarımıyla gelen Telefon/FaceTime ve WhatsApp masaüstü sesli aramalarını karşılar, arayanla Türkçe konuşur ve görüşme notu çıkarır. Görüşmeyi canlı metinden izleyebilir, asistana not gönderebilir, görüşmeyi devralabilir veya sonlandırabilirsiniz. Aynı işleri **Asistan Mobile** ile iPhone'dan da yapabilirsiniz.
 
@@ -114,6 +114,7 @@ Mac ekranlarını örnek verilerle denemek için `bash tests/check-ui.sh` çalı
 
 ## Sürüm geçmişi
 
+- **0.9.6 (42)** — Basit mesajlar kısa bir onayla alınır. Notta tespit edilen mesajlar dökümden alıntılanır. Canlı ses için app.log tahmini ses başlangıcından kuyruğun temizlenmesine ve ilk sessiz Mac çıkış bloğuna kadar geçen süreleri gösterir. Telefon hattındaki gecikme dahil değildir.
 - **0.9.5 (41)** — Açılışta GPT-Live yedeği, kritik bilgilerin teyidi, ikinci modelle özet kontrolü, Performans sekmesi ve çevrimdışı ses örnekleri eklendi. Whisper Small yerine Turbo kullanılır.
 - **0.9.4 (40)** — Gemini metin desteği eklendi. Ses ve metin modelleri ayrı seçilebilir. OpenAI anahtarının süresi dolduğunda uygulama yenileme uyarısı verir.
 - **0.9.3 (39)** — Gemini 4 Live, GPT-Live 1.1 ve yedi yeni OpenAI sesi eklendi. Whisper Small işlemcide çalışır. Eski Large v3 tercihi Turbo’ya taşınır. EMA Lightning 1.1.2 ve MLX 0.32.5 kullanılır. Güncelleme denetimi yalnızca Asistan’ın kullandığı ses depolarını kapsar.

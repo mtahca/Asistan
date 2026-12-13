@@ -12,6 +12,34 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import live
 
 
+class InterruptionTests(unittest.TestCase):
+    def test_cut_and_silent_callback(self):
+        player = live.PCMPlayer(np)
+        player.push(base64.b64encode(b'xx' * 120))
+        player.observe_voice(10)
+        player.observe_voice(10.12)
+        events = []
+        def emit(kind, sid, **fields): events.append(fields)
+        with patch.object(live.time, "monotonic", side_effect=[10.30, 10.32]):
+            self.assertTrue(player.interrupt(mute=True))
+            output = np.ones((120, 2))
+            player.callback(output, 120, None, None)
+            self.assertFalse(output.any())
+            self.assertFalse(events)
+            player.report(emit, "test")
+            player.report(emit, "test", final=True)
+        self.assertEqual(events, [dict(cut_ms=300, silent_ms=20, total_ms=320)])
+
+    def test_stale_onset_and_missing_callback_are_unknown(self):
+        player = live.PCMPlayer(np)
+        player.observe_voice(time.monotonic() - 4)
+        player.push(base64.b64encode(b'xx'))
+        player.interrupt()
+        events = []
+        player.report(lambda *a, **kw: events.append(kw), "test", final=True)
+        self.assertEqual(events, [{}])
+
+
 def delta(speaker,text,start=0,end=100,event_id=None):
     return dict(type='session.'+speaker+'_transcript.delta',delta=text,start_ms=start,end_ms=end,event_id=event_id)
 

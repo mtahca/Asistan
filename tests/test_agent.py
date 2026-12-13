@@ -595,6 +595,23 @@ class BetaTests(unittest.TestCase):
             self.assertEqual(c.send.call_args_list[0].args[0]["setup"]["model"],"models/gemini-transcribe-live-1")
             c.close.assert_called_once()
 
+    def test_relay_uses_caller_words_and_corrections_only(self):
+        lines = beta.caller_evidence(["[12:01:01 +00:01] Arayan: Katılacağımızı ona iletir misiniz?",
+                                     "Asistan: Sizin katılacağınızı mı? Acil mi?",
+                                     "Arayan: Hayır, sadece ben katılacağım."])
+        summary = beta.grounded_summary("Konu: Katılım.\n**Aciliyet:** Acil değil", lines)
+        self.assertIn("“Katılacağımızı ona iletir misiniz?”", summary)
+        self.assertIn("“Hayır, sadece ben katılacağım.”", summary)
+        self.assertNotIn("Sizin", summary)
+        self.assertNotIn("Acil değil", summary)
+        self.assertIn("Aciliyet: Belirtilmedi", summary)
+
+    def test_relay_in_following_turn_and_explicit_urgency(self):
+        summary = beta.grounded_summary("Konu: Rapor", ["Mesajım var.", "Raporu biz göndereceğiz.",
+                                                       "Acil.", "Pardon, acil değil."])
+        self.assertIn("“Raporu biz göndereceğiz.”", summary)
+        self.assertTrue(summary.endswith("“Pardon, acil değil.”"))
+
     def test_gemini_summary(self):
         a=self.agent(); s=self.session(); s.transcript=['Arayan: Geri arayın.']; a._queue_summary(s)
         def complete(model, system, messages, limit):
