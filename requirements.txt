@@ -4,4 +4,5 @@ anthropic
 httpx==0.28.1
 ema-lightning
 mlx-whisper
+faster-whisper
 websocket-client==1.9.2

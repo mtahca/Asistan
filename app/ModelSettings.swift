@@ -49,8 +49,11 @@ final class ModelSettingsController: NSObject, SettingsPane {
         window.title = "Asistan — Modeller ve API anahtarları"; window.isReleasedWhenClosed = false
         _ = label("Görüşme ve özet için model seçin", y: 664, bold: true, height: 26)
         fieldLabel("Ses modu", y: 618)
-        mode = popup(y: 618, items: [("Yerel ses — mevcut sistem", "local"), ("Çevrimiçi ses — GPT-Live 1", "gpt-live"),
-                                     ("Çevrimiçi ses — Gemini 3.8 Live", "gemini-live|gemini-3.8-live")])
+        let geminiModes = BetaModelConfiguration.geminiModels.map {
+            ($0.title + ($0.model == BetaModelConfiguration.defaultGeminiModel ? " · önerilen" : ""), "gemini-live|" + $0.model)
+        }
+        mode = popup(y: 618, items: geminiModes + [("GPT-Live 1.1 · OpenAI", "gpt-live"),
+                                                  ("Yerel ses · EMA Lightning", "local")])
         mode.target = self; mode.action = #selector(updateMode)
         fieldLabel("Adına konuştuğu kişi", y: 568)
         owner = NSTextField(frame: NSRect(x: 220, y: 568, width: 356, height: 26)); window.contentView!.addSubview(owner)
@@ -60,8 +63,7 @@ final class ModelSettingsController: NSObject, SettingsPane {
         _ = label("OpenAI için önce Luna’yı deneyin. Sol 6.1 düşünme kullandığı için daha geç yanıt verebilir. Her modelin hesap erişimi ve API ücreti farklıdır.", y: 426)
         speechChoiceLabel = fieldLabel("Konuşmayı yazıya çevirme", y: 392)
         // Item ids are "<STT_BACKEND>|<WHISPER_MODEL>"; Apple and Deepgram keep the saved Whisper model.
-        transcription = popup(y: 392, items: [("Whisper Large v3 Turbo — hızlı", "mlx|mlx-community/whisper-large-v3-turbo"), ("Whisper Large v3 — daha büyük", "mlx|mlx-community/whisper-large-v3-mlx"),
-                                              ("Apple SpeechAnalyzer — Türkçe dikte", "apple|"), ("Deepgram Nova-3 Türkçe — bulut", "deepgram|")])
+        transcription = popup(y: 392, items: BetaModelConfiguration.transcriptionOptions)
         transcription.target = self; transcription.action = #selector(updateMode)
         liveVoice = popup(y: 392, items: BetaModelConfiguration.liveVoices.map { ($0 == "marin" ? "Marin — varsayılan" : $0.capitalized, $0) })
         liveVoice.isHidden = true; liveVoice.target = self; liveVoice.action = #selector(updateMode)
@@ -71,7 +73,7 @@ final class ModelSettingsController: NSObject, SettingsPane {
         speedTitle = fieldLabel("Konuşma hızı", y: 311)
         noiseGate = NSButton(checkboxWithTitle: "Arka plan gürültüsünü bastır (önerilir)", target: nil, action: nil)
         noiseGate.frame = NSRect(x: 220, y: 311, width: 356, height: 24); noiseGate.isHidden = true
-        noiseGate.toolTip = "Arayan konuşmazken trafik gibi gürültü OpenAI'ye gönderilmez; model uydurma cümleler üretmez."
+        noiseGate.toolTip = "Sessiz bölümlerde düşük düzeyli arka plan seslerini bastırır."
         window.contentView!.addSubview(noiseGate)
         speed = NSSlider(value: 1, minValue: 0.85, maxValue: 1.2, target: self, action: #selector(updateSpeed))
         speed.frame = NSRect(x: 220, y: 311, width: 274, height: 24); window.contentView!.addSubview(speed)
@@ -102,13 +104,17 @@ final class ModelSettingsController: NSObject, SettingsPane {
         speed.isEnabled = !online; speed.isHidden = online; speedLabel.isHidden = online
         noiseGate.isHidden = !online; speedTitle.stringValue = online ? "Gürültü" : "Konuşma hızı"
         if gemini {
-            speechInfo.stringValue = "Gemini Live dinler ve konuşur; Türkçe resmî olarak destekli. 3.8 Live, Google’ın kararlı modeli. Görüşme modeli gerektiğinde arka planda yanıt verir."
+            let selectedID = mode.selectedItem?.representedObject as? String
+            speechInfo.stringValue = selectedID == "gemini-live|" + BetaModelConfiguration.defaultGeminiModel
+                ? "Gemini 4 Live kısa yanıt süresi için standart modda çalışır. Türkçe görüşmelerde önce bu modeli deneyin."
+                : "Gemini 3.8 Live ile devam edebilirsiniz. Yeni görüşmelerde Gemini 4 Live’ı da deneyebilirsiniz."
             privacyInfo.stringValue = "Gemini modunda görüşme sesi Google’a gider. Ses yaklaşık $0,02–0,03/dk; arka plan ve özet ayrıca ücretlenir. Gemini anahtarını Google AI Studio’dan alın."
         } else if online {
-            speechInfo.stringValue = "GPT-Live 1 dinler ve konuşur; Whisper/EMA kullanılmaz. Ses seçimi yeni görüşmede uygulanır. Görüşme modeli, gerektiğinde arka planda yanıt verir."
+            speechInfo.stringValue = "GPT-Live 1.1 dinler ve konuşur. Genel sorularda seçtiğiniz arka plan modeline başvurabilir."
             privacyInfo.stringValue = "GPT-Live modunda görüşme sesi OpenAI’ye gider. Ses oturumu $0,05/dk; arka plan ve özet ayrıca ücretlenir. Anahtarı buraya girin. Değişiklik görüşme yokken uygulanır."
         } else {
-            speechInfo.stringValue = ["apple": "Apple’ın Türkçe dikte modeli bu Mac’te çalışır (macOS 26 ve sonrası); ilk kullanımda indirilir. Konuşan ses EMA Lightning.",
+            speechInfo.stringValue = ["faster": "Whisper Small, işlemciyi kullanır. İsim ve numaraları doğrulamak için Turbo ile karşılaştırın. Konuşan ses EMA Lightning.",
+                                      "apple": "Apple’ın Türkçe dikte modeli bu Mac’te çalışır (macOS 26 ve sonrası); ilk kullanımda indirilir. Konuşan ses EMA Lightning.",
                                       "deepgram": "Deepgram Nova-3 arayanın sözlerini bulutta yazıya çevirir (yaklaşık $0,005–0,008/dk). Konuşan ses EMA Lightning, bu Mac’te."][backend]
                 ?? "Yerel mod: Whisper ve EMA Lightning bu Mac’te çalışır. Model değişikliği indirme gerektirebilir."
             privacyInfo.stringValue = backend == "deepgram" ? "Deepgram seçiliyken arayanın sesi yazıya çevrilmek için Deepgram’a gider. Metin ve talimatlar seçilen dil modeline gider. Boş anahtar alanı mevcut anahtarı korur."
@@ -127,11 +133,10 @@ final class ModelSettingsController: NSObject, SettingsPane {
         let values = app.savedSettings()
         owner.stringValue = values["OWNER_NAME"] ?? "Mehmet"
         let voiceMode = (try? BetaModelConfiguration.voiceMode(in: values)) ?? BetaModelConfiguration.defaultVoiceMode
-        choose(mode, id: voiceMode == "gemini-live" ? "gemini-live|" + ((try? BetaModelConfiguration.geminiModel(in: values)) ?? "gemini-3.8-live") : voiceMode)
+        choose(mode, id: voiceMode == "gemini-live" ? "gemini-live|" + ((try? BetaModelConfiguration.geminiModel(in: values)) ?? BetaModelConfiguration.defaultGeminiModel) : voiceMode)
         choose(liveVoice, id: (try? BetaModelConfiguration.liveVoice(in: values)) ?? "marin")
         choose(geminiVoice, id: (try? BetaModelConfiguration.geminiVoice(in: values)) ?? "Kore")
-        let backend = (try? BetaModelConfiguration.speechBackend(in: values)) ?? "mlx"
-        choose(transcription, id: ["apple", "deepgram"].contains(backend) ? backend + "|" : "mlx|" + (values["WHISPER_MODEL"] ?? "mlx-community/whisper-large-v3-turbo"))
+        choose(transcription, id: BetaModelConfiguration.transcriptionID(in: values))
         updateMode()
         do {
             let choices = try BetaModelConfiguration.choices(in: values)
@@ -154,7 +159,7 @@ final class ModelSettingsController: NSObject, SettingsPane {
             let summaryID = summary.selectedItem!.representedObject as! String
             let selectedSummary = summaryID.isEmpty ? nil : try BetaModelChoice.parse(summaryID)
             let speech = (transcription.selectedItem!.representedObject as! String).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
-            let whisper = speech[1].isEmpty ? (BetaModelConfiguration.values(in: previous)["WHISPER_MODEL"] ?? "mlx-community/whisper-large-v3-turbo") : speech[1]
+            let whisper = speech[1].isEmpty ? (BetaModelConfiguration.values(in: previous)["WHISPER_MODEL"] ?? BetaModelConfiguration.turbo) : speech[1]
             let voice = (mode.selectedItem!.representedObject as! String).split(separator: "|").map(String.init)
             var changes = ["VOICE_MODE": voice[0], "GEMINI_LIVE_MODEL": voice.count > 1 ? voice[1] : (BetaModelConfiguration.values(in: previous)["GEMINI_LIVE_MODEL"] ?? ""), "GPT_LIVE_VOICE": liveVoice.selectedItem!.representedObject as! String,
                            "GEMINI_LIVE_VOICE": geminiVoice.selectedItem!.representedObject as! String, "OWNER_NAME": name, "LLM_PROVIDER": selected.provider,

@@ -10,6 +10,7 @@ struct LocalModelEntry: Equatable {
 /// Reads which local speech models are on disk (Hugging Face cache and the Python package) without starting Python.
 enum LocalModels {
     static let package = "ema_lightning"
+    static let speechRepos: Set<String> = ["mlx-community/whisper-large-v3-turbo", "canberkkkkkk/ema-lightning", "Systran/faster-whisper-small"]
 
     static func hubDirectory(environment: [String: String] = ProcessInfo.processInfo.environment, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
         if let cache = environment["HF_HUB_CACHE"], !cache.isEmpty { return URL(fileURLWithPath: cache) }
@@ -36,7 +37,7 @@ enum LocalModels {
             let revision = (try? String(contentsOf: ref, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let updated = (try? fm.attributesOfItem(atPath: ref.path))?[.modificationDate] as? Date
             return LocalModelEntry(repo: repo, bytes: bytes, revision: revision, updated: updated)
-        }.filter { $0.bytes > 0 }
+        }.filter { $0.bytes > 0 && speechRepos.contains($0.repo) }
     }
 
     /// Version of the `ema-lightning` Python package in the app's own environment, nil when it is not installed.
@@ -80,6 +81,6 @@ enum LocalModels {
         let errors = (json["errors"] as? [String]) ?? []
         if !lines.isEmpty { return (true, "Güncelleme var:\n" + lines.joined(separator: "\n")) }
         if !errors.isEmpty { return (false, "Denetlenemedi: " + errors.joined(separator: "; ")) }
-        return (false, "Yerel modeller ve paket güncel.")
+        return (false, "İndirilen ses modelleri ve EMA paketi güncel.")
     }
 }

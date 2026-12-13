@@ -1,4 +1,4 @@
-"""Gemini Live transport and call loop (gemini-3.8-live).
+"""Gemini Live transport and call loop (Gemini 4 Live and 3.8 Live).
 Raw WebSocket protocol: ai.google.dev/api/live. Input is 16 kHz PCM, output 24 kHz PCM.
 Gemini listens, decides when the caller has finished, and speaks; there is no backend delegation.
 """
@@ -15,7 +15,8 @@ from live import SOCKET_TIMEOUT_S, LinkDropped, LiveError, SocketPump, NoiseGate
 ENDPOINT = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent'
 INPUT_RATE = 16000
 OUTPUT_RATE = 24000
-MODELS = ('gemini-3.8-live',)
+DEFAULT_MODEL = 'gemini-4-live'
+MODELS = (DEFAULT_MODEL, 'gemini-3.8-live')
 # Gemini sends a whole reply faster than real time and expects the client to buffer it.
 MAX_BUFFER_S = 120
 # Prebuilt voices; keep the Swift catalog (BetaModelConfiguration.geminiVoices) in sync.
@@ -28,8 +29,9 @@ FAREWELLS = ('hoşça kal', 'hoşçakal', 'iyi günler', 'iyi akşamlar', 'iyi g
 
 
 def model_name(values):
-    model = values.get('GEMINI_LIVE_MODEL') or 'gemini-3.8-live'
-    if model == 'gemini-3.1-flash-live-preview': model = 'gemini-3.8-live'  # removed in 0.8.13; old settings move on
+    model = values.get('GEMINI_LIVE_MODEL') or DEFAULT_MODEL
+    if model in ('gemini-3.1-flash-live-preview', 'gemini-2.5-flash-native-audio-preview-12-2025'):
+        model = DEFAULT_MODEL
     if model not in MODELS: raise ValueError('Gemini modeli geçersiz. Model ayarlarını yeniden kaydedin.')
     return model
 

@@ -18,6 +18,19 @@ def make_hub(root, repos):
 
 
 class LocalModelsTest(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(lm, 'SPEECH_REPOS', lm.SPEECH_REPOS | {'org/model-a', 'org/model-b', 'b/c'}))
+
+    def test_shared_cache_excludes_other_models(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            hub = make_hub(tmp, {'Systran/faster-whisper-small': 'abc', 'other/unrelated': 'xyz'})
+            self.assertEqual(lm.cached_repos(hub), ['Systran/faster-whisper-small'])
+
+    def test_pip_fallback_for_older_install(self):
+        with patch.object(lm.subprocess, 'run') as run:
+            lm.install_package('/missing/bin/uv', '/env/python', 'ema-lightning==1.1.2')
+            run.assert_called_once_with(['/env/python', '-m', 'pip', 'install', 'ema-lightning==1.1.2'], check=True)
+
     def test_cached_repos_and_revisions(self):
         with tempfile.TemporaryDirectory() as tmp:
             hub = make_hub(tmp, {'org/model-a': 'aaa', 'b/c': 'bbb'})

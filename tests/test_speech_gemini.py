@@ -181,8 +181,13 @@ class GeminiTests(unittest.TestCase):
         c.worker_stop.set()
 
     def test_settings_validation(self):
-        self.assertEqual(gemini_live.model_name({}), 'gemini-3.8-live')
-        self.assertEqual(gemini_live.model_name({'GEMINI_LIVE_MODEL': 'gemini-3.1-flash-live-preview'}), 'gemini-3.8-live')
+        self.assertEqual(gemini_live.model_name({}), 'gemini-4-live')
+        self.assertEqual(gemini_live.model_name({'GEMINI_LIVE_MODEL': 'gemini-3.1-flash-live-preview'}), 'gemini-4-live')
+        self.assertEqual(gemini_live.model_name({'GEMINI_LIVE_MODEL':'gemini-3.8-live'}), 'gemini-3.8-live')
+        setup = gemini_live.setup_message('Test', gemini_live.model_name({}), 'Kore')['setup']
+        self.assertEqual(setup['model'], 'models/gemini-4-live')
+        self.assertNotIn('thinkingConfig', setup['generationConfig'])
+        self.assertIn('tools', setup)
         self.assertEqual(gemini_live.voice_name({}), 'Kore')
         with self.assertRaises(ValueError): gemini_live.model_name({'GEMINI_LIVE_MODEL': 'gemini-2.5'})
         with self.assertRaises(ValueError): gemini_live.voice_name({'GEMINI_LIVE_VOICE': 'kore'})

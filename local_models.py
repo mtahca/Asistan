@@ -17,6 +17,9 @@ import urllib.request
 from pathlib import Path
 
 PACKAGE = 'ema-lightning'
+# Never query or update unrelated models in the user's shared Hugging Face cache.
+SPEECH_REPOS = frozenset(('canberkkkkkk/ema-lightning', 'mlx-community/whisper-large-v3-turbo',
+                          'Systran/faster-whisper-small'))
 PYPI_URL = 'https://pypi.org/pypi/%s/json' % PACKAGE
 HF_API = 'https://huggingface.co/api/models/%s'
 
@@ -32,7 +35,8 @@ def cached_repos(hub=None):
     hub = hub or hub_dir()
     if not hub.is_dir():
         return []
-    return sorted(p.name[len('models--'):].replace('--', '/') for p in hub.iterdir() if p.name.startswith('models--') and p.is_dir())
+    return sorted(p.name[len('models--'):].replace('--', '/') for p in hub.iterdir() if p.name.startswith('models--') and p.is_dir()
+                  and p.name[len('models--'):].replace('--', '/') in SPEECH_REPOS)
 
 
 def local_revision(repo, hub=None):
@@ -107,11 +111,23 @@ def verify():
     agent = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = agent
     spec.loader.exec_module(agent)
-    import mlx_whisper
-    mlx_whisper.transcribe(np.zeros(16000, dtype=np.float32), path_or_hf_repo=agent.WHISPER_MODEL, language='tr', verbose=None)
     from ema_lightning import EMA
-    speech = EMA(device='cpu').say('Merhaba.', sample_rate=48000)
-    assert len(speech.audio) > 0
+    speech = EMA(device='cpu').say('Merhaba, bugün hava güzel.', sample_rate=16000)
+    audio = np.asarray(speech.audio, dtype=np.float32).reshape(-1)
+    if not audio.size or not np.isfinite(audio).all() or not np.any(audio):
+        raise RuntimeError('EMA geçerli ses üretemedi.')
+    if agent.STT_BACKEND == 'faster':
+        from faster_whisper import WhisperModel
+        model = WhisperModel(agent.WHISPER_MODEL, device='cpu', compute_type='int8')
+        segments, _ = model.transcribe(audio, language='tr', beam_size=1, condition_on_previous_text=False)
+        text = ' '.join(s.text for s in segments)
+    else:
+        import mlx_whisper
+        repo = agent.WHISPER_MODEL if agent.STT_BACKEND == 'mlx' else 'mlx-community/whisper-large-v3-turbo'
+        text = mlx_whisper.transcribe(audio, path_or_hf_repo=repo, language='tr',
+                                      temperature=0.0, condition_on_previous_text=False, verbose=None)['text']
+    if not text.strip():
+        raise RuntimeError('Whisper test sesini yazıya çeviremedi.')
     print('Konuşma tanıma ve ses üretimi doğrulandı.')
 
 
@@ -120,12 +136,18 @@ def run_verify():
 
 
 def install_package(uv, python, spec):
-    subprocess.run([uv, 'pip', 'install', '--python', python, spec], check=True)
+    if os.path.isabs(uv) and not os.access(uv, os.X_OK):
+        subprocess.run([python, '-m', 'pip', 'install', spec], check=True)
+    else:
+        subprocess.run([uv, 'pip', 'install', '--python', python, spec], check=True)
 
 
 def snapshot(repo):
     from huggingface_hub import snapshot_download
-    snapshot_download(repo_id=repo, revision='main')
+    patterns = {'canberkkkkkk/ema-lightning': ['ema.pt', 'decoder.pt', 'config.json'],
+                'mlx-community/whisper-large-v3-turbo': ['config.json', 'weights.safetensors'],
+                'Systran/faster-whisper-small': ['config.json', 'model.bin', 'tokenizer.json', 'vocabulary.txt']}
+    snapshot_download(repo_id=repo, revision='main', allow_patterns=patterns[repo])
 
 
 def update(hub=None, uv=None, python=None, overrides=None):
@@ -133,7 +155,7 @@ def update(hub=None, uv=None, python=None, overrides=None):
     uv = uv or os.environ.get('ASISTAN_UV') or 'uv'
     python = python or sys.executable
     found = check(hub)
-    if found['errors'] and not found['package']['latest']:
+    if found['errors']:
         print('Sürümler denetlenemedi: ' + '; '.join(found['errors']))
         return 2
     old_version = found['package']['installed']

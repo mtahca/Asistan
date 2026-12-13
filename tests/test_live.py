@@ -79,7 +79,7 @@ class LiveTests(unittest.TestCase):
 
     def test_session_is_live_not_realtime_and_does_not_store(self):
         cfg=live.session_config('hello')
-        self.assertEqual(cfg['model'],'gpt-live-1');self.assertFalse(cfg['store'])
+        self.assertEqual(cfg['model'],'gpt-live-1.1');self.assertFalse(cfg['store'])
         self.assertEqual(cfg['audio']['format'],{'type':'audio/pcm','rate':24000})
         self.assertEqual(cfg['delegation'],{'type':'client'})
         self.assertNotIn('tools',cfg)

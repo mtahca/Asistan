@@ -18,7 +18,7 @@ from collections import deque
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'vendor'))
 
 RATE = 24000
-MODEL = 'gpt-live-1'
+MODEL = 'gpt-live-1.1'
 ENDPOINT = 'wss://api.openai.com/v1/live/sessions'
 
 
@@ -27,7 +27,7 @@ class LiveError(RuntimeError):
 
 
 # Official GPT-Live built-in names; keep Swift UI catalog in sync.
-LIVE_VOICES = ('marin', 'cedar', 'alloy', 'ash', 'ballad', 'beacon', 'bossa', 'brise', 'cinder', 'coral', 'delta', 'echo', 'flitz', 'gleam', 'harema', 'juni', 'meridian', 'nira', 'noeul', 'nuri', 'quartz', 'ripple', 'sage', 'shida', 'shimmer', 'sillage', 'stone', 'tempo', 'verse', 'vesper', 'willow')
+LIVE_VOICES = ('marin', 'cedar', 'alloy', 'ash', 'ballad', 'beacon', 'bossa', 'brise', 'calandria', 'cinder', 'compas', 'coral', 'delta', 'destello', 'echo', 'flitz', 'gleam', 'halo', 'harema', 'hornero', 'juni', 'luciernaga', 'meridian', 'nira', 'noeul', 'nuri', 'pearl', 'quartz', 'ripple', 'sage', 'shida', 'shimmer', 'sillage', 'stone', 'tempo', 'verse', 'vesper', 'willow')
 
 def voice_name(values):
     voice = values.get('GPT_LIVE_VOICE') or 'marin'
@@ -249,7 +249,7 @@ class LiveConnection:
             self.close()
             code = getattr(e, 'status_code', None)
             if code == 401: message = 'OpenAI anahtarı kabul edilmedi.'
-            elif code in (403,404): message = 'Hesabın GPT-Live 1 erişimi yok.'
+            elif code in (403,404): message = 'Hesabın GPT-Live 1.1 erişimi yok.'
             elif code == 429: message = 'GPT-Live kota veya hız sınırı. Hesap kullanımını kontrol edin.'
             elif isinstance(e, LiveError): message = str(e)
             else: message = 'GPT-Live bağlantısı kurulamadı. İnternet ve hesap erişimini kontrol edin.'

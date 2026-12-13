@@ -131,7 +131,7 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
         do {
             let choices = try BetaModelConfiguration.choices(in: values)
             let voice = gemini ? "Ses: " + BetaModelConfiguration.geminiModelTitle(in: values) + " (" + (try BetaModelConfiguration.geminiVoice(in: values)) + ") · Arka plan: "
-                : (online ? "Ses: GPT-Live 1 (" + (try BetaModelConfiguration.liveVoice(in: values)).capitalized + ") · Arka plan: " : "Görüşme: ")
+                : (online ? "Ses: GPT-Live 1.1 (" + (try BetaModelConfiguration.liveVoice(in: values)).capitalized + ") · Arka plan: " : "Görüşme: ")
             labels["models"]?.stringValue = voice + choices.conversation.display + "\nÖzet: " + choices.summary.display
             let providers = try BetaModelConfiguration.requiredProviders(in: values)
             labels["keys"]?.stringValue = providers.map { provider in
@@ -146,8 +146,8 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
         labels["localmodels"]?.stringValue = LocalModels.describe(LocalModels.installed(hub: hub), packageVersion: LocalModels.packageVersion(venv: app.projectDir.appendingPathComponent(".venv")))
         let localIdle = !installing && !checkingAPI && !localBusy && !app.busy && !(app.agent?.isRunning ?? false)
         localButtons.forEach { $0.isEnabled = localIdle }
-        localCheckButton.isEnabled = localIdle && FileManager.default.isExecutableFile(atPath: app.projectDir.appendingPathComponent(".venv/bin/python").path)
-        localUpdateButton.isEnabled = localCheckButton.isEnabled && localUpdateAvailable
+        localCheckButton.isEnabled = !installing && !checkingAPI && !localBusy && !app.busy && FileManager.default.isExecutableFile(atPath: app.projectDir.appendingPathComponent(".venv/bin/python").path)
+        localUpdateButton.isEnabled = localIdle && localCheckButton.isEnabled && localUpdateAvailable
         installButton.isEnabled = !installing && !localBusy && !checkingAPI && !app.busy && !(app.agent?.isRunning ?? false)
         installButton.title = installing ? "Kuruluyor…" : (status.py ? (online ? "Ses bağlantısı ortamını onar" : "Ortamı onar / modelleri sına") : "Ortamı kur (internet gerekir)")
         testButton.isEnabled = status.py && status.key && !app.busy && !installing && !checkingAPI

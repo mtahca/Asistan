@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 from contextlib import contextmanager
 from llm import model_choices, require_keys, OpenAIResponses, OpenAIError
-from live import voice_mode, voice_name, require_live_key, LiveCall, check_access, LiveError, prewarm_connection, owner_note
+from live import MODEL as LIVE_MODEL, voice_mode, voice_name, require_live_key, LiveCall, check_access, LiveError, prewarm_connection, owner_note
 
 try:
     import sounddevice as sd
@@ -57,8 +57,10 @@ OWNER = os.getenv("OWNER_NAME", "Mehmet")
 IN_DEVICE = os.getenv("BETA_AUDIO_INPUT", "Asistan Dinleme")
 OUT_DEVICE = os.getenv("BETA_AUDIO_OUTPUT", "Asistan Sanal Çıkış")
 HUMAN_MIC_DEVICE = os.getenv("BETA_HUMAN_MIC", "MacBook Air Microphone")
-WHISPER_MODEL = os.getenv("WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
 STT_BACKEND = os.getenv("STT_BACKEND", "mlx")         # "mlx" (Whisper, Apple GPU), "faster" (Whisper, CPU), "deepgram" (bulut), "apple" (macOS dikte)
+WHISPER_MODEL = os.getenv("WHISPER_MODEL") or ("small" if STT_BACKEND == "faster" else "mlx-community/whisper-large-v3-turbo")
+if STT_BACKEND == "mlx" and WHISPER_MODEL == "mlx-community/whisper-large-v3-mlx":
+    WHISPER_MODEL = "mlx-community/whisper-large-v3-turbo"
 CLAUDE_MODEL = os.getenv("CLAUDE_MODEL") or "claude-haiku-4-5"
 CONVERSATION_CHOICE, SUMMARY_CHOICE = model_choices(os.environ)
 LLM_PROVIDER = CONVERSATION_CHOICE.provider
@@ -1193,9 +1195,9 @@ def check_api() -> None:
         try:
             require_live_key(os.environ)
             check_access(os.environ["OPENAI_API_KEY"], voice=voice_name(os.environ))
-            checks.append(dict(provider="openai",model="gpt-live-1",ok=True,message="Canlı oturum açıldı ve kapandı (ses: " + voice_name(os.environ).capitalize() + "). Ses/Türkçe kalitesi aramayla sınanmalıdır."))
+            checks.append(dict(provider="openai",model=LIVE_MODEL,ok=True,message="Canlı oturum açıldı ve kapandı (ses: " + voice_name(os.environ).capitalize() + "). Ses/Türkçe kalitesi aramayla sınanmalıdır."))
         except Exception as error:
-            checks.append(dict(provider="openai",model="gpt-live-1",ok=False,message=str(error) if isinstance(error,LiveError) else "GPT-Live bağlantısı doğrulanamadı."))
+            checks.append(dict(provider="openai",model=LIVE_MODEL,ok=False,message=str(error) if isinstance(error,LiveError) else "GPT-Live bağlantısı doğrulanamadı."))
     if VOICE_MODE == "gemini-live":
         import gemini_live
         try:
@@ -1204,7 +1206,7 @@ def check_api() -> None:
             gemini_live.check_access(os.environ["GEMINI_API_KEY"], model, voice)
             checks.append(dict(provider="google",model=model,ok=True,message="Canlı oturum açıldı ve kapandı (ses: " + voice + "). Türkçe kalitesi aramayla sınanmalıdır."))
         except Exception as error:
-            checks.append(dict(provider="google",model=os.environ.get("GEMINI_LIVE_MODEL") or "gemini-3.8-live",ok=False,message=str(error) if isinstance(error,LiveError) else "Gemini Live bağlantısı doğrulanamadı."))
+            checks.append(dict(provider="google",model=os.environ.get("GEMINI_LIVE_MODEL") or gemini_live.DEFAULT_MODEL,ok=False,message=str(error) if isinstance(error,LiveError) else "Gemini Live bağlantısı doğrulanamadı."))
     if VOICE_MODE == "local" and STT_BACKEND == "deepgram":
         from speech import DeepgramSTT, SpeechError
         try:

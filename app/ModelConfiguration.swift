@@ -30,8 +30,8 @@ struct BetaModelChoice: Equatable {
 }
 
 struct BetaModelConfiguration {
-    // Official GPT-Live built-in names, checked 2026-10-09. Keep Python catalog in sync.
-    static let liveVoices: [String] = ["marin", "cedar", "alloy", "ash", "ballad", "beacon", "bossa", "brise", "cinder", "coral", "delta", "echo", "flitz", "gleam", "harema", "juni", "meridian", "nira", "noeul", "nuri", "quartz", "ripple", "sage", "shida", "shimmer", "sillage", "stone", "tempo", "verse", "vesper", "willow"]
+    // Official GPT-Live built-in names, checked 2026-12-13. Keep Python catalog in sync.
+    static let liveVoices: [String] = ["marin", "cedar", "alloy", "ash", "ballad", "beacon", "bossa", "brise", "calandria", "cinder", "compas", "coral", "delta", "destello", "echo", "flitz", "gleam", "halo", "harema", "hornero", "juni", "luciernaga", "meridian", "nira", "noeul", "nuri", "pearl", "quartz", "ripple", "sage", "shida", "shimmer", "sillage", "stone", "tempo", "verse", "vesper", "willow"]
     static func liveVoice(in values: [String: String]) throws -> String {
         let voice = values["GPT_LIVE_VOICE"].flatMap { $0.isEmpty ? nil : $0 } ?? "marin"
         guard liveVoices.contains(voice) else { throw invalid("GPT-Live sesi geçersiz. Ayarlardan desteklenen bir ses seçin.") }
@@ -45,16 +45,32 @@ struct BetaModelConfiguration {
         guard geminiVoices.contains(voice) else { throw invalid("Gemini sesi geçersiz. Ayarlardan desteklenen bir ses seçin.") }
         return voice
     }
-    /// gemini-3.8-live is Google's stable Live model. 3.1 Flash Live was removed in 0.8.13; saved settings move to 3.8.
-    static let geminiModels: [(title: String, model: String)] = [("Gemini 3.8 Live", "gemini-3.8-live")]
+    static let defaultGeminiModel = "gemini-4-live"
+    static let geminiModels: [(title: String, model: String)] = [
+        ("Gemini 4 Live", defaultGeminiModel), ("Gemini 3.8 Live", "gemini-3.8-live")
+    ]
+    static let turbo = "mlx-community/whisper-large-v3-turbo"
+    static let transcriptionOptions = [
+        ("Whisper Large v3 Turbo · Apple GPU", "mlx|" + turbo),
+        ("Whisper Small · CPU, düşük bellek", "faster|small"),
+        ("Apple Dikte · Türkçe", "apple|"),
+        ("Deepgram Nova-3 · Türkçe, bulut", "deepgram|")
+    ]
+    static func transcriptionID(in values: [String: String]) -> String {
+        switch values["STT_BACKEND"] {
+        case "apple", "deepgram": return (values["STT_BACKEND"] ?? "") + "|"
+        case "faster": return "faster|small"
+        default: return "mlx|" + turbo
+        }
+    }
     static func geminiModel(in values: [String: String]) throws -> String {
-        var model = values["GEMINI_LIVE_MODEL"].flatMap { $0.isEmpty ? nil : $0 } ?? "gemini-3.8-live"
-        if model == "gemini-3.1-flash-live-preview" { model = "gemini-3.8-live" }
+        var model = values["GEMINI_LIVE_MODEL"].flatMap { $0.isEmpty ? nil : $0 } ?? defaultGeminiModel
+        if ["gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"].contains(model) { model = defaultGeminiModel }
         guard geminiModels.contains(where: { $0.model == model }) else { throw invalid("Gemini modeli geçersiz.") }
         return model
     }
     static func geminiModelTitle(in values: [String: String]) -> String {
-        let model = (try? geminiModel(in: values)) ?? "gemini-3.8-live"
+        let model = (try? geminiModel(in: values)) ?? defaultGeminiModel
         return geminiModels.first { $0.model == model }?.title ?? model
     }
     static let voiceModes = ["local", "gpt-live", "gemini-live"]

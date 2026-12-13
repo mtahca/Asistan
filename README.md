@@ -1,4 +1,4 @@
-# Asistan 0.9.2
+# Asistan 0.9.3
 
 macOS menü çubuğunda çalışan yapay zekâ telefon asistanı. iPhone–Mac arama aktarımıyla gelen Telefon/FaceTime ve WhatsApp masaüstü sesli aramalarını karşılar, arayanla Türkçe konuşur ve görüşme notu çıkarır. Görüşmeyi canlı metinden izleyebilir, asistana not gönderebilir, görüşmeyi devralabilir veya sonlandırabilirsiniz. Aynı işleri **Asistan Mobile** ile iPhone'dan da yapabilirsiniz.
 
@@ -47,7 +47,7 @@ Oluşan **Asistan.app** dosyasını **Uygulamalar** klasörüne taşıyıp açı
 
 ## İlk kurulum
 
-1. **Modeller ve API anahtarları…** ekranında yerel ses veya GPT-Live 1 modunu seçin, gereken Anthropic/OpenAI anahtarlarını gizli alanlara girin.
+1. **Modeller ve API anahtarları…** ekranında Gemini Live, GPT-Live 1.1 veya yerel sesi seçin. Gereken API anahtarlarını gizli alanlara girin.
 2. **Kurulum ve izinleri kontrol et…** ekranındaki **Ortamı kur** düğmesiyle Python 3.12 ve sabitlenmiş bağımlılıkları hazırlayın. Yerel modda Whisper ve Türkçe EMA modelleri indirilip sınanır; GPT-Live modunda bunlar gerekmez.
 3. Mikrofon ve erişilebilirlik izinlerini verin. Rehber izni isteğe bağlıdır.
 4. **Ses ayarları…** ekranında **Ses sürücüsünü kur** düğmesiyle sürücüyü kurun, **Sistem sesi kaydetme** iznini verin ve arama uygulamalarının mikrofonu olarak **Asistan Sanal Mikrofon**'u seçin.
@@ -79,10 +79,11 @@ Gelen sesli aramada **Asistan ile Cevapla** düğmesine basın. İsterseniz otom
 
 ## Modeller
 
-- **Yerel ses:** Whisper → seçili metin modeli → Türkçe EMA. Ham ses bu Mac'te işlenir; görüşme metni yanıt ve özet için bulut sağlayıcısına gider.
-- **GPT-Live 1:** Ses OpenAI'ye gönderilir; gelen ses aynı ses hattında çalınır. Arka plan ve özet modeli ayrı seçilebilir.
+- **Gemini Live** yeni kurulumlarda Gemini 4 Live ve Kore sesini kullanır. Kayıtlı Gemini 3.8 Live tercihi korunur. Görüşme sesi Google’a gider.
+- **Yerel ses** için Whisper Turbo, Whisper Small veya Apple Dikte ile sesi Mac’te yazıya çevirebilirsiniz. Deepgram seçerseniz ses buluta gider. Metin modeli yanıtı üretir, EMA Lightning Mac’te seslendirir.
+- **GPT-Live 1.1:** Ses OpenAI'ye gönderilir; gelen ses aynı ses hattında çalınır. Arka plan ve özet modeli ayrı seçilebilir.
 - **Metin/özet:** Claude Haiku 4.5, Haiku 5.5, Sonnet 5.5; OpenAI GPT-6 Luna, GPT-6 Sol, GPT-6.1 Sol.
-- **GPT-Live sesi:** Varsayılan Marin; 31 yerleşik ses seçilebilir.
+- **GPT-Live sesi:** 38 yerleşik ses arasından seçim yapabilirsiniz. Varsayılan ses Marin.
 
 Seçenekler: [MODEL_ONERILERI.md](MODEL_ONERILERI.md).
 
@@ -109,6 +110,8 @@ Testler kurulu Python ortamını kullanır (`~/Documents/Asistan Data/.venv`). B
 Mac ekranlarını örnek verilerle denemek için `bash tests/check-ui.sh` çalıştırın. Test, oturum açılmış bir macOS masaüstü gerektirir. Uygulamayı başlatmadan canlı görüşmeyi, geçmişi ve küçük ayarlar penceresini sınar.
 
 ## Sürüm geçmişi
+
+- **0.9.3 (39)** — Gemini 4 Live, GPT-Live 1.1 ve yedi yeni OpenAI sesi eklendi. Whisper Small işlemcide çalışır. Eski Large v3 tercihi Turbo’ya taşınır. EMA Lightning 1.1.2 ve MLX 0.32.5 kullanılır. Güncelleme denetimi yalnızca Asistan’ın kullandığı ses depolarını kapsar.
 
 - **0.9.2 (38)** — Canlı görüşmede arayan ve süre ayrı gösterilir. Geçersiz talimatlar gönderilmez. Geçmişte Özet, Döküm, Notlar ve Tümü bölümlerini ayrı ayrı okuyabilir ve kopyalayabilirsiniz. Son 500 kayıt arka planda yüklenir. Arama Türkçe harflerin düz Latin karşılıklarını da bulur. Ayarlar penceresi küçültülebilir ve kaydırılabilir. Kullanıcı görüşmeyi devraldığında iPhone’dan gelen duraklatma komutları engellenir.
 
