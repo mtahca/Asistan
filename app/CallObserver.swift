@@ -48,6 +48,9 @@ struct ScanResult {
     var texts: [CallerLabel] = []
     /// A decline control was visible but no answer control matched: the call app probably renamed its buttons.
     var unrecognized = false
+    var callPill: AXUIElement?
+    var activeAudioCard = false
+    var ringingControls = false
 }
 
 /// Only call-owned windows and notification subtrees may expose an answer button.
@@ -114,6 +117,72 @@ func appWindows(for source: CallSource) -> [AXUIElement] {
     }
 }
 
+// macOS 27 presents FaceTime Audio as a live activity. Never walk the
+// entire menu bar: another item's Answer action could belong to another app.
+struct AppleCallActivity {
+    let pill: AXUIElement?
+    let cards: [AXUIElement]
+    var visible: Bool { pill != nil }
+}
+
+func readCallActivity() -> AppleCallActivity? {
+    guard let host = NSRunningApplication.runningApplications(withBundleIdentifier: CallUI.menuAgent).first else { return nil }
+    let app = AXUIElementCreateApplication(host.processIdentifier)
+    AXUIElementSetMessagingTimeout(app, 0.25)
+    guard let windows = attr(app, kAXWindowsAttribute as String) as? [AXUIElement] else { return nil }
+    let pills = windows.flatMap { children($0) }.filter {
+        CallUI.isCallPill(role: str($0, "AXRole"), identifier: str($0, "AXIdentifier"))
+    }
+    guard pills.count <= 1 else { return nil }
+    let cards = windows.filter { CallUI.expandedCallCard(windowID: str($0, "AXIdentifier"), hasCallPill: !pills.isEmpty) }
+    return AppleCallActivity(pill: pills.first, cards: cards)
+}
+
+func callActivity() -> AppleCallActivity {
+    readCallActivity() ?? AppleCallActivity(pill: nil, cards: [])
+}
+
+func scanCallPill(_ pill: AXUIElement) -> ScanResult {
+    var result = ScanResult()
+    guard str(pill, "AXIdentifier") == "live-activity-expanded" else { return result }
+    var answers: [AXUIElement] = [], decline = false, audioLabels: [String] = [], all: [String] = []
+    var end: AXUIElement?
+    for group in children(pill) where str(group, "AXRole") == "AXGroup" {
+        walk(group) { element, _ in
+            let role = str(element, "AXRole"), values = labels(element)
+            all += values
+            if role == "AXGenericElement" || role == "AXStaticText" {
+                audioLabels += values
+                // A single description can hold both the name and the media type.
+                for (key, attribute) in [("AXDescription", CallerAttribute.description), ("AXTitle", .title), ("AXValue", .value)] {
+                    let value = str(element, key)
+                    if !value.isEmpty {
+                        result.texts.append(CallerLabel(role: "AXGenericElement", attribute: attribute, value: value))
+                    }
+                }
+            }
+            if role == "AXPopUpButton" || role == "AXButton" {
+                if values.contains(where: { CallUI.decline($0) || CallUI.normalized($0).hasPrefix("decline ") }) { decline = true }
+                if role == "AXButton", values.contains(where: CallUI.answer) { answers.append(element) }
+                if values.contains(where: CallUI.end) { end = element }
+            }
+        }
+    }
+    result.texts.append(CallerLabel(role: "AXWindow", attribute: .identifier, value: "live-activity-expanded"))
+    result.ringingControls = !answers.isEmpty || decline
+    if !result.ringingControls {
+        result.endButton = end
+        // An active audio call also has a FaceTime Video upgrade button.
+        // Only the descriptive labels identify the currently connected medium.
+        result.activeAudioCard = CallUI.audioCardLabels(audioLabels)
+    }
+    if !CallUI.videoCall(all), CallUI.audioPill(audioLabels, answerCount: answers.count, declineVisible: decline) {
+        result.button = answers.first
+        result.callPill = pill
+    }
+    return result
+}
+
 // Accessibility calls can wait on another application. Scan on one worker;
 // the main thread only consumes the last complete observation.
 final class CallObserver {
@@ -124,13 +193,14 @@ final class CallObserver {
     private var controls: [CallSource: AXUIElement] = [:]
     private var connectedCallers: [CallSource: CallerInfo] = [:]
     private var unrecognizedCall: ScanResult?
+    private var pillVisible = false
     private var updated = Date.distantPast
     private var started = false
     private var pending: DispatchWorkItem?
     private var lastPoll = Date.distantPast
     // Window and element events from the call apps trigger an immediate scan; polling stays as the fallback.
     private var observers: [pid_t: AXObserver] = [:]
-    static let watchedApps = ["com.apple.notificationcenterui"] + CallSource.apple.bundleIDs + CallSource.whatsapp.bundleIDs
+    static let watchedApps = [CallUI.menuAgent, "com.apple.InCallService", "com.apple.notificationcenterui"] + CallSource.apple.bundleIDs + CallSource.whatsapp.bundleIDs
     /// While an answered call is being confirmed, poll faster so the session starts sooner.
     var urgent = false
     func start() {
@@ -173,6 +243,7 @@ final class CallObserver {
         lastPoll = Date()
         if AXIsProcessTrusted() { watchApps() }
         var found = ScanResult(), endings: [CallSource: AXUIElement] = [:], unknown: ScanResult?
+        var hasPill = false
         var callers: [CallSource: CallerInfo] = [:]
         if AXIsProcessTrusted() {
             for source in [CallSource.apple, .whatsapp] {
@@ -189,10 +260,33 @@ final class CallObserver {
                     }
                 }
             }
+            let activity = callActivity()
+            hasPill = activity.visible
+            for pill in activity.cards {
+                let result = scanCallPill(pill)
+                if found.button == nil && result.button != nil { found = result }
+                if endings[.apple] == nil, let end = result.endButton {
+                    endings[.apple] = end
+                    if result.activeAudioCard { callers[.apple] = extractCaller(from: result.texts, source: .apple) }
+                }
+            }
+            // InCallService may host the connected controls after the banner disappears.
+            if endings[.apple] == nil, found.button == nil,
+               let host = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.InCallService").first {
+                let app = AXUIElementCreateApplication(host.processIdentifier)
+                AXUIElementSetMessagingTimeout(app, 0.25)
+                for window in attr(app, kAXWindowsAttribute as String) as? [AXUIElement] ?? [] {
+                    if let end = scanCallRoot(window, source: .apple).endButton { endings[.apple] = end; break }
+                }
+            }
         }
-        lock.lock(); incoming = found; controls = endings; connectedCallers = callers
+        lock.lock(); pillVisible = hasPill; incoming = found; controls = endings; connectedCallers = callers
         unrecognizedCall = found.button == nil ? unknown : nil; updated = Date(); lock.unlock()
         schedule(after: urgent ? 0.2 : 0.6)
+    }
+    func hasCallActivity() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return pillVisible && Date().timeIntervalSince(updated) < 5
     }
     func result() -> ScanResult {
         lock.lock(); defer { lock.unlock() }

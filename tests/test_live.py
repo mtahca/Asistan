@@ -32,6 +32,14 @@ class InterruptionTests(unittest.TestCase):
             player.report(emit, "test", final=True)
         self.assertEqual(events, [dict(cut_ms=300, silent_ms=20, total_ms=320)])
 
+    def test_live_silence_does_not_mute_next_reply(self):
+        player = live.PCMPlayer(np)
+        player.push(base64.b64encode(bytes(1440)))
+        self.assertFalse(player.interrupt(mute=True, require_sound=True))
+        self.assertFalse(player.muted)
+        player.push(base64.b64encode(b'xx' * 120))
+        self.assertTrue(player.interrupt(mute=True, require_sound=True))
+
     def test_empty_queue_is_not_an_interruption(self):
         session = SimpleNamespace(interruptions=[])
         player = live.PCMPlayer(np)
@@ -72,7 +80,7 @@ class LiveTests(unittest.TestCase):
         return live.LiveCall(a,s,'Talimat','Karşılama')
 
     def test_barge_in_requires_eight_consecutive_frames(self):
-        for pattern, expected in [([1]*7, 0), ([1]*7+[0]+[1]*7, 0), ([1]*8, 1), ([1]*12, 1)]:
+        for pattern, expected in [([.3]*12, 0), ([1]*7, 0), ([1]*7+[0]+[1]*7, 0), ([1]*8, 1), ([1]*12, 1)]:
             with self.subTest(pattern=pattern):
                 c = self.call()
                 c.connection = Connection()

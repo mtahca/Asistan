@@ -140,8 +140,10 @@ def caller_summary(c: dict) -> str:
         parts.append(name)
     if number:
         parts.append(number)
-    who = " - ".join(parts) if parts else "bilinmiyor"
-    return who + (" (rehberde kayıtlı)" if c.get("in_contacts") else " (rehberde kayıtlı değil)")
+    if not parts:
+        return "bilinmiyor"
+    who = " - ".join(parts)
+    return who + (" (rehberde kayıtlı)" if c.get("in_contacts") else "")
 
 
 def load_assistant_preferences() -> dict:
@@ -268,6 +270,15 @@ def caller_line(line: str) -> bool:
 def caller_evidence(transcript):
     return [re.sub(r"^(?:\[[^\]]*\] )?Arayan:\s*", "", line)
             for line in transcript if caller_line(line)]
+
+
+def add_screen_caller(summary, caller):
+    """Fill an absent caller locally after all provider requests. Never replace a spoken identity."""
+    label = " ".join((caller.get("name") or caller.get("number") or "").split())
+    if not label:
+        return summary
+    missing = r"(?im)^[ \t*•#-]*arayan[ \t*]*:[ \t*]*(?:belirtilmedi|bilinmiyor|belirtilmemiş)[.* \t]*$"
+    return re.sub(missing, lambda _: "**Arayan:** " + label + " (arama ekranından)", summary, count=1)
 
 
 def grounded_summary(summary, lines):
@@ -1286,6 +1297,7 @@ class Agent:
                             messages=messages, **claude_model_options(SUMMARY_MODEL))
                         summary = " ".join(b.text for b in r.content if getattr(b,"type",None)=="text")
                     summary = self._review(client,s,grounded_summary(summary, lines))
+                    summary = add_screen_caller(summary, s.caller)
                 s.write(summary)
                 (BASE / "summary_jobs" / (s.id + ".json")).unlink(missing_ok=True)
                 emit("summary_saved", s.id, path=str(s.path))

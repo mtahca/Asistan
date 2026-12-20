@@ -32,6 +32,30 @@ enum CallUI {
     static func end(_ text: String) -> Bool {
         ["end", "end call", "hang up", "leave call", "aramayı bitir", "aramayı sonlandır", "görüşmeyi bitir", "bitir", "end_call", "hang_up"].contains(normalized(text))
     }
+    static let menuAgent = "com.apple.MenuBarAgent"
+    static let callPillID = "live-activity-pill-com.apple.InCallService"
+    static func isCallPill(role: String, identifier: String) -> Bool {
+        role == "AXMenuBarItem" && identifier == callPillID
+    }
+    static func retainCall(confirmed: Bool, answeredCard: Bool, pillVisible: Bool, incoming: Bool) -> Bool {
+        confirmed && answeredCard && pillVisible && !incoming
+    }
+    static func expandedCallCard(windowID: String, hasCallPill: Bool) -> Bool {
+        hasCallPill && windowID == "live-activity-expanded"
+    }
+    static func audioPill(_ texts: [String], answerCount: Int, declineVisible: Bool) -> Bool {
+        answerCount == 1 && declineVisible && audioCardLabels(texts)
+    }
+    static func audioCardLabels(_ texts: [String]) -> Bool {
+        let labels = texts.map(normalized)
+        guard !labels.contains(where: { label in
+            ["video", "görüntülü", "missed", "cevapsız", "whatsapp"].contains(where: label.contains)
+        }) else { return false }
+        return labels.contains { label in
+            if label.contains("facetime") { return label.contains("audio") || label.contains("sesli") }
+            return label.contains("iphone")
+        }
+    }
     static func appleNotification(_ text: String) -> Bool {
         let t = normalized(text)
         return ["facetime_notification", "facetime notification", "phone_notification", "phone notification"].contains { t.contains($0) }
@@ -65,6 +89,28 @@ enum CallUI {
         !(rootHasAnswer && rootHasDecline) && buttonTexts.contains(where: end)
     }
 
+}
+
+/// Bind a hang-up request to the already connected call. Never press a second
+/// time after success, even if the UI is slow to dismiss the activity.
+struct CardHangup {
+    enum Step: Equatable { case expand, pressEnd, wait, closed, unsafe }
+    var expanded = false
+    var pressed = false
+    var missing = 0
+    mutating func next(sameCall: Bool, ringing: Bool, endAvailable: Bool,
+                       visible: Bool, recording: Bool?) -> Step {
+        guard !ringing else { return .unsafe }
+        if !visible {
+            missing = recording == false ? missing + 1 : 0
+            return missing >= 3 ? .closed : .wait
+        }
+        guard sameCall, missing == 0 else { return .unsafe }
+        if pressed { return .wait }
+        if endAvailable { pressed = true; return .pressEnd }
+        if !expanded { expanded = true; return .expand }
+        return .wait
+    }
 }
 
 enum BetaAudio {

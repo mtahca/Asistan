@@ -426,9 +426,14 @@ class PCMPlayer:
             self.onset = stamp
         self.last_voice = stamp
 
-    def interrupt(self, mute=False):
+    def interrupt(self, mute=False, require_sound=False):
         with self.lock:
             active = self.samples > 0
+            # GPT streams silence between words and during caller turns. Do not
+            # mute the next reply or count a cut when only silence is queued.
+            if require_sound and not any(self.np.any(self.np.abs(buf[self.offset if i == 0 else 0:]) > .0015)
+                                         for i, buf in enumerate(self.buffers)):
+                return False
             self._finish_cut(None)
             self.buffers.clear()
             self.offset = self.samples = 0
@@ -844,16 +849,18 @@ class LiveCall:
                 for piece in outgoing:
                     pcm=(np.clip(piece,-1,1)*32767).astype('<i2').tobytes()
                     self.connection.send('session.input_audio.append',audio=base64.b64encode(pcm).decode('ascii'),drop_on_timeout=True)
-                voiced=voiced+1 if rms>self.agent.live_threshold else 0
+                above = self.gate.above_threshold if self.gate else rms > self.agent.live_threshold
+                voiced = voiced + 1 if above else 0
                 if voiced == 1:
                     self.player.onset = self.player.last_voice = None
                 if voiced: self.player.observe_voice(stamp)
                 if voiced >= BARGE_BLOCKS:
                     self.caller_audio_seen=True
-                    self.ending=False;muted_until=time.monotonic()+MUTE_TAIL_S
-                    if not interrupted:
-                        if self.player.interrupt(mute=True): self.agent.emit('interrupted', self.s.id)
+                    self.ending=False
+                    if not interrupted and self.player.interrupt(mute=True, require_sound=True):
+                        self.agent.emit('interrupted', self.s.id)
                         interrupted = True
+                    if interrupted: muted_until=time.monotonic()+MUTE_TAIL_S
                 elif time.monotonic()>muted_until:
                     with self.player.lock:self.player.muted=False
                     interrupted=False

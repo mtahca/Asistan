@@ -89,7 +89,7 @@ func extractCaller(from labels: [CallerLabel], source: CallSource) -> CallerInfo
         // Exact matches only: "Outgoing FaceTime Audio, 6 calls, …" in the Phone app's Recents
         // list must never pass. clean() already turned no-break spaces into spaces.
         let types = Set(["facetime", "facetime audio", "facetime video", "facetime sesli", "facetime görüntülü",
-            "from your iphone", "from iphone", "iphone’unuzdan", "iphone'unuzdan", "iphone’dan", "iphone'dan",
+            "from your iphone", "from iphone", "via iphone", "iphone", "sesli facetime", "iphone’unuzdan", "iphone'unuzdan", "iphone’dan", "iphone'dan",
             "phone", "telefon", "mobile", "cellular", "gelen arama", "gelen sesli arama", "sesli arama",
             "incoming call", "audio", "video"])
         func isType(_ part: String) -> Bool { types.contains(part.lowercased()) }
@@ -103,6 +103,14 @@ func extractCaller(from labels: [CallerLabel], source: CallSource) -> CallerInfo
             guard parts.count == 2, isType(parts[1]), !isType(parts[0]) else { continue }
             assign(parts[0])
             if !info.name.isEmpty || !info.number.isEmpty { return info }
+        }
+        // Only a verified Apple call window can supply separate live-activity fields.
+        if labels.contains(where: { $0.role == "AXWindow" && $0.attribute == .identifier && $0.value == "live-activity-expanded" }) {
+            let fields = visible.filter { $0.role == "AXGenericElement" }.map { clean($0.value) }
+            guard fields.contains(where: isType) else { return info }
+            let candidates = Set(fields.filter { !isType($0) && !$0.contains(",") && !$0.contains("\n") && candidate($0) != nil })
+            if candidates.count == 1, let only = candidates.first { assign(only) }
+            return info
         }
         // Separate elements, accepted only inside a notification banner subtree.
         let banner = labels.contains { $0.attribute == .identifier && $0.value.lowercased().contains("notification") }

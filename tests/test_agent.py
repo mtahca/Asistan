@@ -27,6 +27,20 @@ spec.loader.exec_module(beta)
 
 
 class BetaTests(unittest.TestCase):
+    def test_screen_identity_is_local_and_never_overrides_caller(self):
+        original = "**Arayan:** Belirtilmedi\n**Konu:** Test"
+        caller = {"name":"Deniz", "number":"+90 555 123 45 67"}
+        self.assertEqual(beta.add_screen_caller(original, caller), "**Arayan:** Deniz (arama ekranından)\n**Konu:** Test")
+        self.assertEqual(beta.add_screen_caller(original, {}), original)
+        spoken = "**Arayan:** Ayşe\n**Konu:** Test"
+        self.assertEqual(beta.add_screen_caller(spoken, caller), spoken)
+        self.assertEqual(beta.add_screen_caller("Arayan: Bilinmiyor.", {"number":"1234567"}), "**Arayan:** 1234567 (arama ekranından)")
+
+    def test_missing_identity_is_not_a_negative_contact_lookup(self):
+        self.assertEqual(beta.caller_summary({"name":"","number":"","in_contacts":False}), "bilinmiyor")
+        self.assertEqual(beta.caller_summary({"name":"Deniz","in_contacts":False}), "Deniz")
+        self.assertEqual(beta.caller_summary({"name":"Deniz","in_contacts":True}), "Deniz (rehberde kayıtlı)")
+
     def test_online_startup_never_loads_local_speech_models(self):
         import builtins
         original_import=builtins.__import__

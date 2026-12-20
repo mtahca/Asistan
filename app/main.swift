@@ -42,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var sessionID: String?
     var agentGeneration = UUID()
     var wasCallActive = false
+    var answeredCard = false
+    var closingCard: String?
     var connectionDeadline: Date?
     var sessionWatchdog: Date?
     var stoppingDeadline: Date?
@@ -426,6 +428,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else if !setup.audio { text = "Asistan ses aygıtları eksik" }
             else { text = "Asistan çalışmıyor — yeniden başlatılabilir" }
         }
+        else if closingCard != nil { text = "Telefon bağlantısı kontrol ediliyor…" }
         else if humanCallActive { text = "Görüşmeyi siz devraldınız" }
         else if inSession { text = "Asistan görüşmede" + (sessionCaller.isEmpty || sessionCaller == "Bilinmiyor" ? "" : " · " + sessionCaller) }
         else if busy { text = "Arama bağlantısı doğrulanıyor…" }
@@ -456,7 +459,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let seconds = max(0, Int((sessionFinished ?? Date()).timeIntervalSince(started)))
             let source = liveSource == .whatsapp ? "WhatsApp" : "Telefon / FaceTime"
             let clock = String(format: "%02d:%02d", seconds / 60, seconds % 60)
-            updateLiveHeader(clock: clock, detail: source + " · " + (busy ? (humanCallActive ? "Siz görüşmedesiniz" : "Asistan görüşmede") : "Görüşme bitti"))
+            updateLiveHeader(clock: clock, detail: source + " · " + (busy ? (humanCallActive ? "Siz görüşmedesiniz" : "Asistan görüşmede") : (closingCard == nil ? "Ses oturumu bitti" : "Hat kontrol ediliyor")))
             if inSession || humanCallActive { callTitle = " " + clock }
         } else { updateLiveHeader(clock: "", detail: text) }
         statusItem.button?.title = callTitle
@@ -501,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func publishMobileState() {
         let r = scanNotifications()
-        let ringing = r.button != nil && !busy && !answered && !dismissed && !paused && agentReady && setupStatus().perms && loopbackAudioReady() && callControl(for: .apple) == nil && callControl(for: .whatsapp) == nil
+        let ringing = closingCard == nil && r.button != nil && !busy && !answered && !dismissed && !paused && agentReady && setupStatus().perms && loopbackAudioReady() && callControl(for: .apple) == nil && callControl(for: .whatsapp) == nil
         let info = ringing ? extractCaller(from: r.texts, source: r.source) : CallerInfo()
         let ringer = !info.name.isEmpty ? info.name : (!info.number.isEmpty ? info.number : "Bilinmeyen arayan")
         ringerName = ringing && ringer != "Bilinmeyen arayan" ? ringer : ""
@@ -596,16 +599,80 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard busy, stoppingDeadline == nil, let sid = sessionID else { appendLiveNote("Etkin asistan görüşmesi yok."); return }
         sendCommand(["command": humanCallActive ? "stop_bridge" : "end", "session_id": sid])
         stoppingDeadline = Date().addingTimeInterval(2)
-        if let button = sessionSource.flatMap({ callControl(for: $0) }) {
-            let ok = AXUIElementPerformAction(button, kAXPressAction as CFString) == .success
-            if !ok { notify("Arama kapatılamadı", "arama uygulamasından aramayı elle kapatabilirsiniz.") }
-        } else { notify("Asistan durduruluyor", "Aramayı kapatma düğmesine ulaşılamadı. arama uygulamasından kapatabilirsiniz.") }
+        hangUpLine(sid)
+    }
+
+    func hangUpLine(_ sid: String) {
+        guard closingCard == nil, sid == sessionID else { return }
+        guard answeredCard && sessionSource == .apple && wasCallActive else {
+            if let button = sessionSource.flatMap({ callControl(for: $0) }),
+               AXUIElementPerformAction(button, kAXPressAction as CFString) == .success {
+                logLine("Arama uygulamasına kapatma komutu iletildi")
+            } else { reportOpenLine() }
+            return
+        }
+        guard let original = readCallActivity()?.pill else { reportOpenLine(); return }
+        closingCard = sid
+        logLine("Telefon hattını kapatma istendi")
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        var policy = CardHangup()
+        func finish(_ closed: Bool) {
+            guard closingCard == sid else { return }
+            closingCard = nil
+            if sessionID == nil { releaseCallRoute() }
+            if closed {
+                logLine("Hat kapandı: çağrı kartı kayboldu ve sanal mikrofon serbest")
+                appendLiveNote("Telefon bağlantısı kapandı.")
+            } else { reportOpenLine() }
+            updateStatus()
+        }
+        func poll() {
+            guard closingCard == sid else { return }
+            guard sessionID == nil || sessionID == sid,
+                  ProcessInfo.processInfo.systemUptime < deadline else { finish(false); return }
+            if let activity = readCallActivity() {
+                let results = activity.cards.map(scanCallPill)
+                let buttons = results.filter { $0.activeAudioCard }.compactMap { $0.endButton }
+                let recording = activity.visible ? nil : CallAudioRoute.microphoneUsers().map { !$0.isEmpty }
+                let step = policy.next(sameCall: activity.pill.map { CFEqual(original, $0) } ?? false,
+                                       ringing: results.contains { $0.ringingControls } || scanNotifications().button != nil,
+                                       endAvailable: buttons.count == 1, visible: activity.visible, recording: recording)
+                switch step {
+                case .closed: finish(true); return
+                case .unsafe: finish(false); return
+                case .expand:
+                    let error = AXUIElementPerformAction(original, kAXPressAction as CFString)
+                    logLine("Çağrı kartını açma sonucu=\(error.rawValue)")
+                case .pressEnd:
+                    let error = AXUIElementPerformAction(buttons[0], kAXPressAction as CFString)
+                    logLine("Telefon Bitir düğmesi sonucu=\(error.rawValue)")
+                case .wait: break
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { poll() }
+        }
+        poll()
+    }
+
+    func reportOpenLine() {
+        let warning = "Hat açık olabilir. Telefon veya FaceTime’dan kontrol edin."
+        logLine("Hat kapanışı doğrulanamadı")
+        callFailure = (warning, Date().addingTimeInterval(60))
+        appendLiveNote(warning)
+        notify("Arama kapanışı doğrulanamadı", warning)
     }
 
     /// Kaynağa ait görüşme kontrolü kaybolduğunda ses oturumunu durdur.
     func detectCallEnded(incoming: Bool) {
         guard (inSession || humanCallActive), let sid = sessionID else { callGoneTicks = 0; return }
         if sessionSource.flatMap({ callControl(for: $0) }) != nil { wasCallActive = true; callGoneTicks = 0; return }
+        // macOS hides the End button when the live activity collapses.
+        // Its icon can sustain an already confirmed session, never start one.
+        if CallUI.retainCall(confirmed: wasCallActive, answeredCard: answeredCard && sessionSource == .apple,
+                             pillVisible: CallObserver.shared.hasCallActivity(), incoming: incoming) {
+            callGoneTicks = 0
+            return
+        }
         guard wasCallActive, !incoming else { return }
         callGoneTicks += 1
         if callGoneTicks == 10 {
@@ -724,7 +791,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             bannerTexts = r.texts; bannerSource = r.source
             saveRingDiagnosticIfUnknown(r)
         }
-        if incoming && !answered && !dismissed && !busy {
+        if closingCard == nil && incoming && !answered && !dismissed && !busy {
             showPanel()
             if FocusPolicy.shouldAnswer(manualAuto: autoMode, focusAuto: focusAuto, focused: focusMonitor.active, paused: paused), agentReady, setupStatus().perms, loopbackAudioReady(), callControl(for: .apple) == nil, callControl(for: .whatsapp) == nil { beginAnswer(manual: false) }
         }
@@ -763,6 +830,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Bildirimdeki "cevapla" düğmesine basar
     func pressAnswer(_ result: ScanResult) -> Bool {
         guard let button = result.button else { return false }
+        if let pill = result.callPill {
+            guard callActivity().cards.contains(where: { CFEqual($0, pill) }), let current = scanCallPill(pill).button, CFEqual(button, current) else { return false }
+            logLine("Telefon / FaceTime sesli arama kartı doğrulandı")
+        }
         let error = AXUIElementPerformAction(button, result.action as CFString)
         logLine("Cevaplama eylemi: \(result.action), sonuç=\(error.rawValue)")
         return error == .success
@@ -772,7 +843,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func beginAnswer(manual: Bool) {
         logLine("Cevaplama istendi. elle=\(manual), ajan=\(agentReady), meşgul=\(busy), duraklatıldı=\(paused)")
-        if busy { return }
+        if busy || closingCard != nil { return }
         manualAnswer = manual
         guard agentReady, !paused, setupStatus().perms else {
             reportCallFailure(!agentReady ? "Ses modelleri henüz hazır değil." : (paused ? "Arama karşılama duraklatılmış." : "Asistan gerekli izinleri kullanamıyor.")); return
@@ -784,6 +855,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             reportCallFailure("Başka bir görüşme açık. Aynı anda bir görüşme karşılanabilir."); return
         }
         callFailure = nil
+        answeredCard = incoming.callPill != nil
         sessionSource = incoming.source
         sessionID = UUID().uuidString.lowercased()
         performancePane?.stopSample()
@@ -943,7 +1015,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let duration = event["first_audio_s"] as? Double { logLine(String(format: "İlk yanıt sesi: %.2f sn", duration)) }
         case "session_ended":
             let reason = event["reason"] as? String ?? "error"
-            logLine("Asistan görüşmesi bitti: \(reason)")
+            logLine("Asistan ses oturumu bitti: \(reason)")
             humanCallActive = reason == "takeover" && (event["bridge_active"] as? Bool == true)
             inSession = false; busy = humanCallActive; agentReady = !humanCallActive
             connectionDeadline = nil; sessionWatchdog = nil; stoppingDeadline = nil
@@ -954,9 +1026,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if reason == "route_lost" { notify("Ses hattı değişti", "Asistan konuşmayı durdurdu; aramayı arama uygulamasından devralabilirsiniz.") }
             if reason == "takeover" || tookOver { tookOver = false }
             else if ["completed", "silence", "time_limit"].contains(reason) {
-                if let button = sessionSource.flatMap({ callControl(for: $0) }) {
-                    if AXUIElementPerformAction(button, kAXPressAction as CFString) != .success { notify("Arama açık kalmış olabilir", "arama uygulamasından aramayı kapatabilirsiniz.") }
-                } else { notify("Asistan oturumu tamamlandı", "Arama kapatma düğmesine ulaşılamadı; arama uygulamasından kontrol edin.") }
+                if let id = sessionID { hangUpLine(id) }
             }
             let saved = event["saved"] as? Bool ?? false
             if reason == "takeover" {
@@ -990,7 +1060,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         logLine("Arama bağlantısı doğrulandı; ses ajanı başlatılıyor")
         let source = sessionSource ?? bannerSource
         let incomingCaller = extractCaller(from: bannerTexts, source: source)
-        let caller = enrichFromContacts(callerAfterConnection(incoming: incomingCaller, connected: CallObserver.shared.connectedCaller(source)))
+        let identity = callerAfterConnection(incoming: incomingCaller, connected: CallObserver.shared.connectedCaller(source))
+        let caller = enrichFromContacts(identity)
+        let known = !caller.name.isEmpty || !caller.number.isEmpty
+        logLine("Arayan bilgisi: " + (known ? (incomingCaller.name.isEmpty && incomingCaller.number.isEmpty ? "bağlanan çağrı kartından alındı" : "gelen çağrıdan alındı") : "okunamadı"))
         if !sendCommand(["command": "begin", "session_id": sid, "caller": ["name": caller.name, "number": caller.number, "in_contacts": caller.inContacts], "microphone": humanMicrophoneName()]) {
             abortPendingCall("Ses ajanına ulaşılamadı."); return
         }
@@ -1044,7 +1117,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
     }
-    func releaseCallRoute() { routeQueue.async { if CallAudioRoute.restoreDefaultInput() { DispatchQueue.main.async { logLine("Sistem mikrofonu eski haline getirildi") } } } }
+    func releaseCallRoute() {
+        guard closingCard == nil else { return }
+        routeQueue.async {
+            if CallAudioRoute.restoreDefaultInput() {
+                DispatchQueue.main.async { logLine("Sistem mikrofonu eski haline getirildi") }
+            }
+        }
+    }
 
     func abortPendingCall(_ message: String) {
         releaseCallRoute()

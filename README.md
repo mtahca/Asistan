@@ -1,4 +1,4 @@
-# Asistan 0.9.9
+# Asistan 0.9.14
 
 macOS menü çubuğunda çalışan yapay zekâ telefon asistanı. iPhone–Mac arama aktarımıyla gelen Telefon/FaceTime ve WhatsApp masaüstü sesli aramalarını karşılar, arayanla Türkçe konuşur ve görüşme notu çıkarır. Görüşmeyi canlı metinden izleyebilir, asistana not gönderebilir, görüşmeyi devralabilir veya sonlandırabilirsiniz. Aynı işleri **Asistan Mobile** ile iPhone'dan da yapabilirsiniz.
 
@@ -47,7 +47,7 @@ Oluşan **Asistan.app** dosyasını **Uygulamalar** klasörüne taşıyıp açı
 
 ## İlk kurulum
 
-Hazır paketin macOS gereksinimi derlendiği sisteme bağlıdır. 0.9.9 (45) için hazırlanan aktarım paketi Apple Silicon ve macOS 27.3 veya üzerini gerektirir.
+Hazır paketin macOS gereksinimi derlendiği sisteme bağlıdır. 0.9.14 (51) için hazırlanan aktarım paketi Apple Silicon ve macOS 27.3 veya üzerini gerektirir.
 
 1. Asistan açıksa menü çubuğundan çıkın. ZIP’i açıp Asistan.app’i Uygulamalar klasörüne taşıyın. Önceki sürüm varsa değiştirebilirsiniz. Uygulamayı oradan açın.
 2. Menü çubuğundaki telefon simgesinden Ayarlar’ı açın. Durum ekranında “Asistan hazır” görüyorsanız mevcut kurulumunuzu kullanabilirsiniz. İlk kurulumda sol alttaki Kurulum bölümüne gidin. “Ortamı kur” düğmesine basıp kurulum günlüğünde işlemin bitmesini bekleyin. Gemini Live için yerel ses modelleri gerekmez.
@@ -117,6 +117,10 @@ Mac ekranlarını örnek verilerle denemek için `bash tests/check-ui.sh` çalı
 
 ## Sürüm geçmişi
 
+- **0.9.14 (51)** — Telefon ve FaceTime kartında ad veya numara arama türüyle aynı satırda da okunur. İlk kartta eksikse bağlantı kurulduğunda tekrar kontrol edilir. Arayan kendini tanıtmadıysa özet, ekrandan alınan bilgiyi kaynağıyla gösterir.
+- **0.9.13 (49)** — Sonlandır, küçülen Apple arama kartını açıp Bitir düğmesini arar. Ses oturumu ve telefon hattı ayrı izlenir. Kapanış doğrulanamazsa uyarı gösterilir.
+- **0.9.12 (48)** — Apple arama kartı küçüldüğünde doğrulanmış görüşme devam eder. GPT-Live, gürültü filtresinden geçmeyen sesleri ve sessiz oynatma kuyruklarını söz kesme saymaz.
+- **0.9.11 (47)** — macOS 27.3 menü çubuğunda Telefon ve FaceTime Sesli çağrılarını tanır. Arama simgesi ile ayrı açılan yanıt penceresi birlikte denetlenir. Yanıtlamadan önce aynı düğmenin hâlâ görünür olduğu doğrulanır.
 - **0.9.9 (45)** — Gemini Live 1 seçeneği eklendi. OpenAI ses modu ve isteğe bağlı yedek bağlantı GPT-Live 1.2 kullanıyor. Performans ekranında model başına söz kesme sayısı ve sesin durma süresi gösteriliyor.
 - **0.9.8 (44)** — Günlük durum ve kurulum ayrı sayfalarda. Kişiselleştirme editörü pencereyle büyür. Her bölümde geçerli sınıra göre sayaç gösterilir.
 - **0.9.7 (43)** — Menü çubuğunda cevaplama modu, görüşme kısayolları ve bağlantı durumu tek panelde. Görüşme sırasında devralma ve sonlandırma düğmeleri görünür. Sağ tıklama klasik menüyü açar. Ayarlarda bölümler sol kenar çubuğundan seçilir.
