@@ -12,7 +12,7 @@ final class ModelSettingsController: NSObject, SettingsPane {
     var owner: NSTextField!
     var conversation: NSPopUpButton!
     var summary: NSPopUpButton!
-    let backup = NSButton(checkboxWithTitle: "Gemini açılmazsa GPT-Live 1.1 ile yanıtla", target: nil, action: nil)
+    let backup = NSButton(checkboxWithTitle: "Gemini açılmazsa GPT-Live 1.2 ile yanıtla", target: nil, action: nil)
     let review = NSButton(checkboxWithTitle: "Özeti ikinci bir modelle kontrol et", target: nil, action: nil)
     var modelHint: NSTextField!
     var transcription: NSPopUpButton!
@@ -57,10 +57,10 @@ final class ModelSettingsController: NSObject, SettingsPane {
         window.title = "Asistan — Modeller ve API anahtarları"; window.isReleasedWhenClosed = false
         let content = window.contentView!
         fieldLabel("Ses modu", y: 618)
-        let geminiModes = BetaModelConfiguration.geminiModels.filter { $0.model == BetaModelConfiguration.defaultGeminiModel }.map {
+        let geminiModes = BetaModelConfiguration.geminiModels.filter { $0.model != "gemini-3.8-live" }.map {
             ($0.title + ($0.model == BetaModelConfiguration.defaultGeminiModel ? " · önerilen" : ""), "gemini-live|" + $0.model)
         }
-        mode = popup(y: 618, items: geminiModes + [("GPT-Live 1.1 · OpenAI", "gpt-live"),
+        mode = popup(y: 618, items: geminiModes + [("GPT-Live 1.2 · OpenAI", "gpt-live"),
                                                   ("Yerel ses · EMA Lightning", "local")])
         mode.target = self; mode.action = #selector(updateMode)
         fieldLabel("Adına konuştuğu kişi", y: 568)
@@ -181,12 +181,14 @@ final class ModelSettingsController: NSObject, SettingsPane {
         noiseGate.isHidden = !online; speedTitle.stringValue = online ? "Gürültü" : "Konuşma hızı"
         if gemini {
             let selectedID = mode.selectedItem?.representedObject as? String
-            speechInfo.stringValue = selectedID == "gemini-live|" + BetaModelConfiguration.defaultGeminiModel
-                ? "Gemini 4 Live kısa yanıt süresi için standart modda çalışır. Türkçe görüşmelerde önce bu modeli deneyin."
-                : "Eski Gemini 3.8 Live tercihiniz korunuyor. Yeni görüşmelerde 4 Live’ı seçebilirsiniz."
+            speechInfo.stringValue = selectedID == "gemini-live|gemini-live-1"
+                ? "Gemini Live 1 kısa yanıtlar için en düşük düşünme düzeyini kullanır."
+                : selectedID == "gemini-live|gemini-4-live"
+                ? "Gemini 4 Live standart modda çalışır."
+                : "Kayıtlı Gemini 3.8 Live tercihiniz korunuyor."
             privacyInfo.stringValue = "Ses Google’a gider. Kişisel veri içeren görüşmelerde ücretsiz katmanı kullanmayın. Arka plan, özet ve kontrol ayrı ücretlenebilir."
         } else if online {
-            speechInfo.stringValue = "GPT-Live 1.1 dinler ve konuşur. Genel sorularda seçtiğiniz arka plan modeline başvurabilir."
+            speechInfo.stringValue = "GPT-Live 1.2 dinler ve konuşur. Genel sorularda seçtiğiniz arka plan modeline başvurabilir."
             privacyInfo.stringValue = "GPT-Live modunda görüşme sesi OpenAI’ye gider. Ses oturumu $0,05/dk; arka plan ve özet ayrıca ücretlenir. Anahtarı buraya girin. Değişiklik görüşme yokken uygulanır."
         } else {
             speechInfo.stringValue = ["transcribe": "Gemini Transcribe Live 1 her konuşma parçasını Google’da yazıya çevirir. Gürültüde ad ve aciliyet bilgisi hatalı çıkabilir.",

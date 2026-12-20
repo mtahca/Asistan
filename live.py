@@ -18,7 +18,10 @@ from collections import deque
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'vendor'))
 
 RATE = 24000
-MODEL = 'gpt-live-1.1'
+# 30 ms capture blocks. Short clicks and brief acknowledgments should not mute playback.
+BARGE_BLOCKS = 8
+MUTE_TAIL_S = 0.21
+MODEL = 'gpt-live-1.2'
 ENDPOINT = 'wss://api.openai.com/v1/live/sessions'
 
 
@@ -251,7 +254,7 @@ class LiveConnection:
             if code == 401:
                 from llm import openai_auth_message
                 message = openai_auth_message(getattr(e, 'resp_body', None))
-            elif code in (403,404): message = 'Hesabın GPT-Live 1.1 erişimi yok.'
+            elif code in (403,404): message = 'Hesabın GPT-Live 1.2 erişimi yok.'
             elif code == 429: message = 'GPT-Live kota veya hız sınırı. Hesap kullanımını kontrol edin.'
             elif isinstance(e, LiveError): message = str(e)
             else: message = 'GPT-Live bağlantısı kurulamadı. İnternet ve hesap erişimini kontrol edin.'
@@ -450,13 +453,16 @@ class PCMPlayer:
         if silent is not None: fields["silent_ms"] = round((silent - cut)*1000)
         self.measurements.append(fields)
 
-    def report(self, emit, sid, final=False):
+    def report(self, emit, sid, final=False, session=None):
         with self.lock:
             if final: self._finish_cut(None)
             if not self.measurements: return
             items = list(self.measurements)
             self.measurements.clear()
         for fields in items:
+            # Empty-queue signals are not playback cuts. Keep missing timing distinct from zero.
+            if not fields.get("idle") and hasattr(session, "interruptions"):
+                session.interruptions.append(fields.get("total_ms"))
             emit("interruption_metrics", sid, **fields)
 
     def push(self, encoded):
@@ -828,7 +834,7 @@ class LiveCall:
         started=time.monotonic();voiced=0;muted_until=0.0;interrupted=False
         while not self.agent._expired(self.s,started):
             if not self.errors.empty():raise LiveError(self.errors.get())
-            self.player.report(self.agent.emit, self.s.id)
+            self.player.report(self.agent.emit, self.s.id, session=self.s)
             try:
                 frame = self.audio.get(timeout=0.02)
                 stamp, frame = frame if isinstance(frame, tuple) else (time.monotonic(), frame)
@@ -842,9 +848,9 @@ class LiveCall:
                 if voiced == 1:
                     self.player.onset = self.player.last_voice = None
                 if voiced: self.player.observe_voice(stamp)
-                if voiced>=10:
+                if voiced >= BARGE_BLOCKS:
                     self.caller_audio_seen=True
-                    self.ending=False;muted_until=time.monotonic()+0.3
+                    self.ending=False;muted_until=time.monotonic()+MUTE_TAIL_S
                     if not interrupted:
                         if self.player.interrupt(mute=True): self.agent.emit('interrupted', self.s.id)
                         interrupted = True
@@ -880,7 +886,7 @@ class LiveCall:
 
     def close(self):
         # Release audio before Devral; only this thread stops/closes PortAudio streams.
-        self.player.report(self.agent.emit, self.s.id, final=True)
+        self.player.report(self.agent.emit, self.s.id, final=True, session=self.s)
         self.player.clear(stop=True)
         for stream in reversed(self.streams):
             try:stream.stop()

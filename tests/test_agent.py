@@ -562,7 +562,7 @@ class BetaTests(unittest.TestCase):
                 if expected: self.assertAlmostEqual(s.live_usd,0.05)
 
     def test_voice_stats_are_bounded_and_exclude_call_contents(self):
-        a=self.agent();s=self.session();s.model="gemini-4-live";s.first_ms=725
+        a=self.agent();s=self.session();s.model="gemini-4-live";s.first_ms=725; s.interruptions=[228,None]
         s.transcript=["Arayan: Bu metin özel."]
         path=beta.BASE/"voice_stats.json"
         path.write_text(json.dumps([{}]*100))
@@ -570,6 +570,7 @@ class BetaTests(unittest.TestCase):
         stats=json.loads(path.read_text())
         self.assertEqual(len(stats),100)
         self.assertEqual(stats[-1]["first"],725)
+        self.assertEqual(stats[-1]["interruptions"],[228,None])
         for secret in (s.id,"Deneme","özel"):self.assertNotIn(secret,path.read_text())
 
     def test_second_model_checks_summary_without_replacing_it(self):

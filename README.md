@@ -1,4 +1,4 @@
-# Asistan 0.9.8
+# Asistan 0.9.9
 
 macOS menü çubuğunda çalışan yapay zekâ telefon asistanı. iPhone–Mac arama aktarımıyla gelen Telefon/FaceTime ve WhatsApp masaüstü sesli aramalarını karşılar, arayanla Türkçe konuşur ve görüşme notu çıkarır. Görüşmeyi canlı metinden izleyebilir, asistana not gönderebilir, görüşmeyi devralabilir veya sonlandırabilirsiniz. Aynı işleri **Asistan Mobile** ile iPhone'dan da yapabilirsiniz.
 
@@ -47,11 +47,11 @@ Oluşan **Asistan.app** dosyasını **Uygulamalar** klasörüne taşıyıp açı
 
 ## İlk kurulum
 
-Hazır paketin macOS gereksinimi derlendiği sisteme bağlıdır. 0.9.8 (44) için hazırlanan aktarım paketi Apple Silicon ve macOS 27.2 veya üzerini gerektirir.
+Hazır paketin macOS gereksinimi derlendiği sisteme bağlıdır. 0.9.9 (45) için hazırlanan aktarım paketi Apple Silicon ve macOS 27.3 veya üzerini gerektirir.
 
 1. Asistan açıksa menü çubuğundan çıkın. ZIP’i açıp Asistan.app’i Uygulamalar klasörüne taşıyın. Önceki sürüm varsa değiştirebilirsiniz. Uygulamayı oradan açın.
 2. Menü çubuğundaki telefon simgesinden Ayarlar’ı açın. Durum ekranında “Asistan hazır” görüyorsanız mevcut kurulumunuzu kullanabilirsiniz. İlk kurulumda sol alttaki Kurulum bölümüne gidin. “Ortamı kur” düğmesine basıp kurulum günlüğünde işlemin bitmesini bekleyin. Gemini Live için yerel ses modelleri gerekmez.
-3. Modeller → Görüşme ve ses bölümünden modellerinizi seçin. API anahtarları sekmesine seçili sağlayıcıların anahtarlarını girip “Kaydet ve uygula”ya basın. Gemini 4 Live için Google Gemini anahtarı gerekir. GPT-Live yedeğini açarsanız OpenAI anahtarı da gerekir.
+3. Modeller → Görüşme ve ses bölümünden modellerinizi seçin. API anahtarları sekmesine seçili sağlayıcıların anahtarlarını girip “Kaydet ve uygula”ya basın. Gemini 4 Live ve Gemini Live 1 için Google Gemini anahtarı gerekir. GPT-Live yedeğini açarsanız OpenAI anahtarı da gerekir.
 4. Ses aygıtları bölümünden gerekiyorsa ses sürücüsünü kurun. Durum → İzinleri iste ile mikrofon ve erişilebilirlik izinlerini tamamlayın. İstenirse sistem sesi kaydetme izni verin. Rehber isteğe bağlıdır.
 5. Durum bölümünde “Asistan’ı başlat”a basın ve “Asistan hazır” yazısını kontrol edin. “Bağlantıyı sına” küçük bir API ücreti oluşturabilir. iPhone kullanıyorsanız iPhone ve Odak ekranındaki yeni QR koduyla eşleştirin.
 6. Deneme aramasından önce diğer Mac’te Asistan’ı kapatın. İlk denemede “Bana sor” modunu kullanın.
@@ -87,7 +87,7 @@ Gelen sesli aramada **Asistan ile Cevapla** düğmesine basın. İsterseniz otom
 - **Özet kontrolü** açıksa özet sağlayıcısının ikinci modeli döküm ile özeti karşılaştırır. İlk özet ve düzeltme önerileri ayrı tutulur. İkinci istek ek ücret doğurabilir.
 - **Gemini Live** yeni kurulumlarda Gemini 4 Live ve Kore sesini kullanır. Kayıtlı Gemini 3.8 Live tercihi korunur. Görüşme sesi Google’a gider.
 - **Yerel ses** için Whisper Turbo veya Apple Dikte ile sesi Mac’te yazıya çevirebilirsiniz. Deepgram veya deneysel Gemini Transcribe Live 1 seçerseniz ses buluta gider. Metin modeli yanıtı üretir, EMA Lightning Mac’te seslendirir.
-- **GPT-Live 1.1:** Ses OpenAI'ye gönderilir; gelen ses aynı ses hattında çalınır. Arka plan ve özet modeli ayrı seçilebilir.
+- **GPT-Live 1.2:** Ses OpenAI'ye gönderilir; gelen ses aynı ses hattında çalınır. Arka plan ve özet modeli ayrı seçilebilir.
 - **Görüşme ve özet** için Gemini 3.5 Flash-Lite, Claude Haiku 5.5, Sonnet 5.5, GPT-6 Luna ve GPT-6.2 Sol seçilebilir. Özette ayrıca Gemini 4 Hydrogen bulunur. [Hız denemesi ve Google AI Pro kredisi](MODEL_ONERILERI.md#metin-modelleri)
 - **GPT-Live sesi:** 38 yerleşik ses arasından seçim yapabilirsiniz. Varsayılan ses Marin.
 
@@ -117,6 +117,7 @@ Mac ekranlarını örnek verilerle denemek için `bash tests/check-ui.sh` çalı
 
 ## Sürüm geçmişi
 
+- **0.9.9 (45)** — Gemini Live 1 seçeneği eklendi. OpenAI ses modu ve isteğe bağlı yedek bağlantı GPT-Live 1.2 kullanıyor. Performans ekranında model başına söz kesme sayısı ve sesin durma süresi gösteriliyor.
 - **0.9.8 (44)** — Günlük durum ve kurulum ayrı sayfalarda. Kişiselleştirme editörü pencereyle büyür. Her bölümde geçerli sınıra göre sayaç gösterilir.
 - **0.9.7 (43)** — Menü çubuğunda cevaplama modu, görüşme kısayolları ve bağlantı durumu tek panelde. Görüşme sırasında devralma ve sonlandırma düğmeleri görünür. Sağ tıklama klasik menüyü açar. Ayarlarda bölümler sol kenar çubuğundan seçilir.
 - **0.9.6 (42)** — Basit mesajlar kısa bir onayla alınır. Notta tespit edilen mesajlar dökümden alıntılanır. Canlı ses için app.log tahmini ses başlangıcından kuyruğun temizlenmesine ve ilk sessiz Mac çıkış bloğuna kadar geçen süreleri gösterir. Telefon hattındaki gecikme dahil değildir.

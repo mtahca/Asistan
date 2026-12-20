@@ -26,9 +26,18 @@ class InterruptionTests(unittest.TestCase):
             player.callback(output, 120, None, None)
             self.assertFalse(output.any())
             self.assertFalse(events)
-            player.report(emit, "test")
+            s = SimpleNamespace(interruptions=[])
+            player.report(emit, "test", session=s)
+            self.assertEqual(s.interruptions, [320])
             player.report(emit, "test", final=True)
         self.assertEqual(events, [dict(cut_ms=300, silent_ms=20, total_ms=320)])
+
+    def test_empty_queue_is_not_an_interruption(self):
+        session = SimpleNamespace(interruptions=[])
+        player = live.PCMPlayer(np)
+        self.assertFalse(player.interrupt())
+        player.report(lambda *a, **kw: None, "test", session=session)
+        self.assertEqual(session.interruptions, [])
 
     def test_stale_onset_and_missing_callback_are_unknown(self):
         player = live.PCMPlayer(np)
@@ -61,6 +70,19 @@ class LiveTests(unittest.TestCase):
         a=SimpleNamespace(np=np,emit=lambda *args,**kwargs:self.emitted.append((args,kwargs)),_checkpoint=lambda s:True)
         self.emitted=[]
         return live.LiveCall(a,s,'Talimat','Karşılama')
+
+    def test_barge_in_requires_eight_consecutive_frames(self):
+        for pattern, expected in [([1]*7, 0), ([1]*7+[0]+[1]*7, 0), ([1]*8, 1), ([1]*12, 1)]:
+            with self.subTest(pattern=pattern):
+                c = self.call()
+                c.connection = Connection()
+                c.agent.live_threshold = .00225
+                c.agent._expired = lambda *_: c.audio.empty()
+                c.player.push(base64.b64encode(b'xx' * 120))
+                for level in pattern:
+                    c.audio.put(np.full(720, level * .01, dtype=np.float32))
+                c.converse(np)
+                self.assertEqual(sum(args[0] == 'interrupted' for args, _ in self.emitted), expected)
 
     def test_failed_send_reports_queued_server_reason(self):
         import io, contextlib
@@ -107,7 +129,7 @@ class LiveTests(unittest.TestCase):
 
     def test_session_is_live_not_realtime_and_does_not_store(self):
         cfg=live.session_config('hello')
-        self.assertEqual(cfg['model'],'gpt-live-1.1');self.assertFalse(cfg['store'])
+        self.assertEqual(cfg['model'],'gpt-live-1.2');self.assertFalse(cfg['store'])
         self.assertEqual(cfg['audio']['format'],{'type':'audio/pcm','rate':24000})
         self.assertEqual(cfg['delegation'],{'type':'client'})
         self.assertNotIn('tools',cfg)

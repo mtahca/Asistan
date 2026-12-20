@@ -180,6 +180,14 @@ class GeminiTests(unittest.TestCase):
         self.assertIn('arayana söylenmez', c.s.notes[0]['status'])
         c.worker_stop.set()
 
+    def test_new_live_model_uses_faster_turns_without_changing_existing_sessions(self):
+        for name, delay in [("gemini-live-1", 500), ("gemini-4-live", 600)]:
+            model = gemini_live.model_name({"GEMINI_LIVE_MODEL": name})
+            cfg = gemini_live.setup_message("Test", model, "Kore")["setup"]
+            self.assertEqual(cfg["model"], "models/" + name)
+            self.assertNotIn("thinkingConfig", cfg["generationConfig"])
+            self.assertEqual(cfg["realtimeInputConfig"]["automaticActivityDetection"]["silenceDurationMs"], delay)
+
     def test_settings_validation(self):
         self.assertEqual(gemini_live.model_name({}), 'gemini-4-live')
         self.assertEqual(gemini_live.model_name({'GEMINI_LIVE_MODEL': 'gemini-3.1-flash-live-preview'}), 'gemini-4-live')

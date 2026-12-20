@@ -55,7 +55,7 @@ struct BetaModelConfiguration {
     }
     static let defaultGeminiModel = "gemini-4-live"
     static let geminiModels: [(title: String, model: String)] = [
-        ("Gemini 4 Live", defaultGeminiModel), ("Gemini 3.8 Live", "gemini-3.8-live")
+        ("Gemini 4 Live", defaultGeminiModel), ("Gemini Live 1", "gemini-live-1"), ("Gemini 3.8 Live", "gemini-3.8-live")
     ]
     static let turbo = "mlx-community/whisper-large-v3-turbo"
     static let transcriptionOptions = [

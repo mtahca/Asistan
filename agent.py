@@ -514,6 +514,7 @@ class Session:
     fallback: bool = False
     elapsed: int | None = None
     live_usd: float | None = None
+    interruptions: list[int | None] = field(default_factory=list)
     live_fragments: list = field(default_factory=list, repr=False)
 
     @property
@@ -1003,6 +1004,7 @@ class Agent:
             end = getattr(turn, "playback_end", None)
             fields = {"cut_ms": round((cut - onset)*1000)} if onset is not None else {}
             if onset is not None and end and end >= cut: fields["playback_end_ms"] = round((end - onset)*1000)
+            s.interruptions.append(fields.get("playback_end_ms"))
             emit("interruption_metrics", s.id, **fields)
         # Never let an obsolete playback thread race the next turn's audio stream.
         if any(t.is_alive() for t in turn.threads):
@@ -1200,7 +1202,8 @@ class Agent:
             except (OSError, ValueError):
                 items = []
             items.append(dict(model=s.model, seconds=s.elapsed, first=s.first_ms, fallback=s.fallback,
-                              error=s.reason in ("error","api_error"), usd=s.live_usd))
+                              error=s.reason in ("error","api_error"), usd=s.live_usd,
+                              interruptions=s.interruptions))
             atomic_write(path,json.dumps(items[-100:]))
         except (OSError,ValueError,TypeError):
             log("Ses istatistikleri yazılamadı.")

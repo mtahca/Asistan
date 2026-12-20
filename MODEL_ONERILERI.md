@@ -7,8 +7,9 @@
 | Kullanım | Önerim | Sesin işlendiği yer |
 |---|---|---|
 | Yeni kurulum ve günlük aramalar | [Gemini 4 Live](https://ai.google.dev/gemini-api/docs/models/gemini-4-live) ve Kore. Hızlı yanıt için standart düşünme ayarı kullanılır. | Google |
+| Kısa duraklamalara daha hızlı yanıt denemesi | [Gemini Live 1](https://aistudio.google.com/docs/models/gemini-live-1) için sessizlik eşiği 500 ms. Gemini 4 Live için 600 ms. | Google |
 | Daha önce ayarlanmış Gemini görüşmeleri | 3.8 Live seçiminiz korunur. 4 Live’ı aynı sesle karşılaştırabilirsiniz. | Google |
-| OpenAI ile eşzamanlı dinleme ve konuşma | [GPT-Live 1.1](https://developers.openai.com/api/docs/models/gpt-live-1.1), Marin veya Cedar | OpenAI |
+| OpenAI ile eşzamanlı dinleme ve konuşma | [GPT-Live 1.2](https://developers.openai.com/api/docs/models/gpt-live-1.2), Marin veya Cedar | OpenAI |
 | Mac’te konuşma tanıma ve seslendirme | Whisper Large v3 Turbo ve [EMA Lightning](https://huggingface.co/canberkkkkkk/ema-lightning) | Mac |
 | Hızlı yerel yazıya çevirme | macOS 26 ve sonrasında Apple Dikte kullanılabilir. | Mac |
 | Deneysel yazıya çevirme | [Gemini Transcribe Live 1](https://aistudio.google.com/docs/live-api/live-transcribe) her konuşma parçasını Türkçe olarak çözümler. Gürültüde isim ve aciliyet bilgilerini teyit edin. | Google |
@@ -16,7 +17,7 @@
 
 Yerel ses modunda da yanıt ve özet için metin seçilen sağlayıcıya gider. Çevrimiçi ses modlarında ilk kurulumda yerel modeller indirilmez. Yerel modelleri kurulum ekranından ayrıca kurabilirsiniz.
 
-[GPT-Live 1](https://developers.openai.com/api/docs/models/gpt-live-1) 1 Haziran 2027’de kapanacağı için eski GPT-Live seçimi 1.1’i kullanır. Kayıtlı ses adı değişmez. Gemini 3.1 ve 2.5 önizleme ayarları Gemini 4 Live’a taşınır. Daha büyük Whisper Large v3 yerine Turbo kullanılır. Mevcut model dosyaları silinmez.
+[GPT-Live 1](https://developers.openai.com/api/docs/models/gpt-live-1) 1 Haziran 2027’de kapanacağı için eski GPT-Live seçimi 1.2’yi kullanır. Kayıtlı ses adı değişmez. Gemini 3.1 ve 2.5 önizleme ayarları Gemini 4 Live’a taşınır. Daha büyük Whisper Large v3 yerine Turbo kullanılır. Mevcut model dosyaları silinmez.
 
 ## Metin modelleri
 
@@ -28,9 +29,27 @@ Görüşmenin arka planında ve özette Gemini 3.5 Flash-Lite önerilir. Alterna
 
 ### Ses ölçümleri
 
+### 0.9.9 için Türkçe ses karşılaştırması
+
+Aynı beş yapay kaydın bitişinden ilk belirgin yanıt sesinin istemciye ulaşmasına kadar geçen süreyi ölçtük. Her model tek oturumda çalıştı. Altıncı kayıt, beşinci yanıttan yaklaşık 450 ms sonra başlayan bir düzeltmeydi. Söz kesme denemesini hız hesabına katmadık.
+
+| Model | Ortanca | Salı yerine perşembe düzeltmesi |
+|---|---:|---|
+| Gemini Live 1 | 918 ms | Günü düzeltti, fakat arama yönünü tersine çevirdi ve saati atladı. |
+| Gemini 4 Live | 968 ms | Arayanın perşembe saat 11’de tekrar arayacağını korudu. |
+| Gemini Live Duplex 1 | 995 ms | Testin 90 saniyelik sınırına ulaşıldı. Düzeltme sonucu alınamadı. |
+| GPT-Live 1.1 | 1.182 ms | Önce arama yönünü karıştırdı, ardından düzeltti. |
+| GPT-Live 1.2 | 1.356 ms | Arayanı, günü, saati ve arama yönünü doğru aktardı. |
+
+Gemini 4 Live varsayılan olarak kaldı. İsteğe bağlı OpenAI yedeği GPT-Live 1.2 kullanıyor. Gemini Live 1’in sessizlik eşiği 100 ms daha kısa olduğundan 50 ms farkı yalnız modele bağlayamayız. Duplex takvime baktığını ve değişiklik yaptığını söylediği için seçeneklere eklenmedi. Denemelerde araçlar kapalıydı. Bu küçük örneklem telefon hattındaki gecikmeyi, gerçek görüşme özetini veya uzun dönem hata oranını ölçmez.
+
+### Önceki ölçüm
+
 13 Aralık 2026 tarihinde aynı beş yapay Türkçe kayıttan sonra ilk belirgin yanıt sesinin geliş süresi Gemini 4 Live için ortanca 1.076 ms, GPT-Live 1.1 için 1.158 ms ölçüldü. Uygulamadaki Performans sekmesi ise karşılama isteğinden ilk sesin gelişine kadar olan süreyi gösterir.
 
-Performans kaydı son 100 görüşmeyi yerel voice_stats.json dosyasında tutar. İsim, telefon, ses veya döküm içermez. [Gemini](https://aistudio.google.com/docs/pricing) için gönderilen ses dakikası 0,005 USD, alınan ses dakikası 0,018 USD, [GPT-Live](https://developers.openai.com/api/docs/models/gpt-live-1.1) için bildirilen süre dakikada 0,05 USD ile tahmin edilir. Metin, bağlam, özet ve ek hizmetler dahil değildir. Güncel tutarı sağlayıcınızdan doğrulayın.
+Söz kesme sütununda ölçülebilen kesintilerin toplam kesinti sayısına oranı ve arayanın konuşmaya başlamasından Mac’te sesin durmasına kadar geçen ortanca süre gösterilir. Hat gecikmesi bu süreye dahil değildir. Eski sürümlerde kaydedilmeyen ölçümler çizgiyle gösterilir. GPT-Live için art arda 8 ses bloğu (240 ms) eşiği geçince oynatma kesilir. Bu eşik gerçek durma süresinden farklı olabilir.
+
+Performans kaydı son 100 görüşmeyi yerel voice_stats.json dosyasında tutar. İsim, telefon, ses veya döküm içermez. [Gemini](https://aistudio.google.com/docs/pricing) için gönderilen ses dakikası 0,005 USD, alınan ses dakikası 0,018 USD, [GPT-Live](https://developers.openai.com/api/docs/models/gpt-live-1.2) için bildirilen süre dakikada 0,05 USD ile tahmin edilir. Metin, bağlam, özet ve ek hizmetler dahil değildir. Güncel tutarı sağlayıcınızdan doğrulayın.
 
 ### Google AI Pro
 

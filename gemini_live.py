@@ -1,4 +1,4 @@
-"""Gemini Live transport and call loop (Gemini 4 Live and 3.8 Live).
+"""Gemini Live transport and call loop (Gemini Live 1 and earlier models).
 Raw WebSocket protocol: ai.google.dev/api/live. Input is 16 kHz PCM, output 24 kHz PCM.
 Gemini listens, decides when the caller has finished, and speaks; there is no backend delegation.
 """
@@ -16,7 +16,7 @@ ENDPOINT = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelangu
 INPUT_RATE = 16000
 OUTPUT_RATE = 24000
 DEFAULT_MODEL = 'gemini-4-live'
-MODELS = (DEFAULT_MODEL, 'gemini-3.8-live')
+MODELS = (DEFAULT_MODEL, 'gemini-live-1', 'gemini-3.8-live')
 # Gemini sends a whole reply faster than real time and expects the client to buffer it.
 MAX_BUFFER_S = 120
 # Prebuilt voices; keep the Swift catalog (BetaModelConfiguration.geminiVoices) in sync.
@@ -66,7 +66,7 @@ def setup_message(instructions, model, voice, handle=None, tools=True):
                  inputAudioTranscription=dict(languageCodes=['tr']), outputAudioTranscription=dict(languageCodes=['tr']),
                  # Low start sensitivity: line noise must not count as the caller speaking.
                  realtimeInputConfig=dict(automaticActivityDetection=dict(startOfSpeechSensitivity='START_SENSITIVITY_LOW',
-                                                                          silenceDurationMs=600)),
+                                                                          silenceDurationMs=500 if model == "gemini-live-1" else 600)),
                  sessionResumption=dict(handle=handle) if handle else {})
     if tools: setup['tools'] = [ASK_TOOL]
     return dict(setup=setup)
@@ -395,7 +395,7 @@ class GeminiCall:
         while not self.agent._expired(self.s, started):
             if not self.errors.empty(): raise LiveError(self.errors.get())
             if self.go_away: raise LiveError('Gemini bağlantı süresi doldu.')
-            self.player.report(self.agent.emit, self.s.id)
+            self.player.report(self.agent.emit, self.s.id, session=self.s)
             try:
                 frame = self.audio.get(timeout=0.02)
                 stamp, frame = frame if isinstance(frame, tuple) else (time.monotonic(), frame)
@@ -422,7 +422,7 @@ class GeminiCall:
                 self.s.reason = 'completed'; self.s.stop.set()
 
     def close(self):
-        self.player.report(self.agent.emit, self.s.id, final=True)
+        self.player.report(self.agent.emit, self.s.id, final=True, session=self.s)
         self.player.clear(stop=True)
         for stream in reversed(self.streams):
             try: stream.stop()

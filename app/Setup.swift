@@ -169,7 +169,7 @@ final class SetupController: NSObject, NSWindowDelegate, SettingsPane {
         do {
             let choices = try BetaModelConfiguration.choices(in: values)
             let voice = gemini ? "Ses: " + BetaModelConfiguration.geminiModelTitle(in: values) + " (" + (try BetaModelConfiguration.geminiVoice(in: values)) + ") · Arka plan: "
-                : (online ? "Ses: GPT-Live 1.1 (" + (try BetaModelConfiguration.liveVoice(in: values)).capitalized + ") · Arka plan: " : "Görüşme: ")
+                : (online ? "Ses: GPT-Live 1.2 (" + (try BetaModelConfiguration.liveVoice(in: values)).capitalized + ") · Arka plan: " : "Görüşme: ")
             labels["models"]?.stringValue = voice + choices.conversation.display + "\nÖzet: " + choices.summary.display
             let providers = try BetaModelConfiguration.requiredProviders(in: values)
             labels["keys"]?.stringValue = providers.map { provider in

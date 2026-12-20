@@ -8,14 +8,29 @@ struct VoiceStat: Decodable {
     let fallback: Bool
     let error: Bool
     let usd: Double?
+    let interruptions: [Int?]?
+
+    static func cuts(_ group: [VoiceStat]) -> String {
+        let samples = group.compactMap(\.interruptions)
+        guard !samples.isEmpty else { return "—" }
+        let cuts = samples.flatMap { $0 }
+        let measured = cuts.compactMap { $0 }
+        let count = measured.count == cuts.count ? String(cuts.count) : "\(measured.count)/\(cuts.count)"
+        return count + " · " + median(measured)
+    }
 
     var title: String {
-        ["gemini-4-live":"Gemini 4 Live", "gpt-live-1.1":"GPT-Live 1.1",
+        ["gemini-live-1":"Gemini Live 1", "gpt-live-1.2":"GPT-Live 1.2",
+         "gemini-4-live":"Gemini 4 Live", "gpt-live-1.1":"GPT-Live 1.1",
          "gemini-3.8-live":"Gemini 3.8 Live"][model] ?? model
     }
 
     static func median(_ group: [VoiceStat]) -> String {
-        let ms = group.compactMap(\.first).sorted()
+        median(group.compactMap(\.first))
+    }
+
+    private static func median(_ times: [Int]) -> String {
+        let ms = times.sorted()
         guard !ms.isEmpty else { return "—" }
         let mid = ms.count / 2
         return "\((ms[mid] + ms[(ms.count-1)/2]) / 2) ms"
@@ -51,7 +66,7 @@ final class PerformancePane: NSObject, SettingsPane {
         counts.frame = NSRect(x:24,y:618,width:552,height:25)
         counts.font = .systemFont(ofSize:14,weight:.medium)
         view.addSubview(counts)
-        let headers = row(["Ses modeli","Arama","İlk ses","Hata","Ses (USD)"],header:true)
+        let headers = row(["Ses modeli","Arama","İlk ses","Söz kesme","Hata","Ses (USD)"],header:true)
         headers.frame = NSRect(x:24,y:584,width:552,height:24)
         view.addSubview(headers)
         let scroll = NSScrollView(frame:NSRect(x:24,y:420,width:552,height:158))
@@ -64,8 +79,8 @@ final class PerformancePane: NSObject, SettingsPane {
         table.edgeInsets = NSEdgeInsets(top:8,left:0,bottom:8,right:0)
         scroll.documentView = table
         view.addSubview(scroll)
-        label("Son 100 görüşme. İlk ses, karşılama isteğinden sesin gelişine kadar geçen ortanca süre. Hata, ses veya bağlantı hatasıyla biten görüşme sayısı.", 366, 45)
-        label("Tahmin yalnızca canlı sesi kapsar. Gemini için gönderilen ve alınan ses, GPT için bildirilen süre kullanılır. Metin, bağlam, döküm ve özet hariçtir. Kesin tutarı sağlayıcı gösterir.", 310, 55)
+        label("Son 100 görüşme. İlk ses, karşılama gecikmesinin ortancasıdır. Söz kesme sütununda ölçülen/toplam kesinti sayısı ve konuşma başlangıcından Mac’te sesin durmasına kadar geçen ortanca süre görünür.", 357, 56)
+        label("Tahmin yalnızca canlı sesi kapsar. Gemini için gönderilen ve alınan ses, GPT için bildirilen süre kullanılır. Metin, bağlam, döküm ve özet hariçtir. Kesin tutarı sağlayıcı gösterir.", 299, 55)
         label("Sesleri karşılaştır", 267, title:true)
         label("Aynı sipariş düzeltmesine verilen örnek yanıtlar. Çevrimdışı dinleyebilirsiniz.", 236, 26)
         for (i,item) in examples.enumerated() {
@@ -94,9 +109,9 @@ final class PerformancePane: NSObject, SettingsPane {
         stack.spacing = 0
         for (i,s) in cells.enumerated() {
             let f = NSTextField(labelWithString:s)
-            f.widthAnchor.constraint(equalToConstant:[168,72,105,58,117][i]).isActive = true
+            f.widthAnchor.constraint(equalToConstant:[128,48,81,131,40,90][i]).isActive = true
             f.alignment = i == 0 ? .left : .right
-            f.font = header ? .boldSystemFont(ofSize:12) : .monospacedDigitSystemFont(ofSize:13,weight:.regular)
+            f.font = header ? .boldSystemFont(ofSize:12) : .monospacedDigitSystemFont(ofSize:12,weight:.regular)
             f.textColor = header ? .secondaryLabelColor : .labelColor
             stack.addArrangedSubview(f)
         }
@@ -115,7 +130,7 @@ final class PerformancePane: NSObject, SettingsPane {
             let items = grouped[title]!
             let costs = items.compactMap(\.usd)
             let cost = costs.isEmpty ? "—" : String(format:"%.4f",costs.reduce(0,+)) + (costs.count == items.count ? "" : "*")
-            table.addArrangedSubview(row([title,String(items.count),VoiceStat.median(items),String(items.filter(\.error).count),cost]))
+            table.addArrangedSubview(row([title,String(items.count),VoiceStat.median(items),VoiceStat.cuts(items),String(items.filter(\.error).count),cost]))
         }
         if stats.isEmpty { table.addArrangedSubview(NSTextField(labelWithString:"  İlk görüşme tamamlandığında ölçümler burada görünecek.")) }
         table.setFrameSize(NSSize(width:528,height:max(155,table.fittingSize.height)))
