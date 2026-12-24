@@ -117,6 +117,26 @@ enum CallAudioRoute {
         return id.takeRetainedValue() as String
     }
 
+    /// Only inspect the Apple conferencing service. nil means the baseline is unknown.
+    static func conferenceAudio() -> (input: Bool, duplex: Bool)? {
+        var address = AudioObjectPropertyAddress(mSelector: fourCC("prs#"), mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(hwSystem, &address, 0, nil, &size) == noErr, size > 0 else { return nil }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
+        guard AudioObjectGetPropertyData(hwSystem, &address, 0, nil, &size, &ids) == noErr else { return nil }
+        for id in ids where processBundleID(id) == "com.apple.avconferenced" {
+            func running(_ selector: String) -> Bool? {
+                var a = AudioObjectPropertyAddress(mSelector: fourCC(selector), mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+                var v: UInt32 = 0, n: UInt32 = 4
+                guard AudioObjectGetPropertyData(id, &a, 0, nil, &n, &v) == noErr else { return nil }
+                return v != 0
+            }
+            guard let input = running("piri"), let output = running("piro") else { return nil }
+            if input { return (true, output) }
+        }
+        return (false, false)
+    }
+
     /// Processes recording from the device now (macOS 14.2+ process objects). nil: macOS did not say.
     static func processesRecording(from device: AudioDeviceID) -> [String]? {
         var address = AudioObjectPropertyAddress(mSelector: fourCC("prs#"), mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)

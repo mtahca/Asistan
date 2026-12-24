@@ -49,6 +49,7 @@ struct ScanResult {
     /// A decline control was visible but no answer control matched: the call app probably renamed its buttons.
     var unrecognized = false
     var callPill: AXUIElement?
+    var cardApplication: String?
     var activeAudioCard = false
     var ringingControls = false
 }
@@ -179,6 +180,7 @@ func scanCallPill(_ pill: AXUIElement) -> ScanResult {
     if !CallUI.videoCall(all), CallUI.audioPill(audioLabels, answerCount: answers.count, declineVisible: decline) {
         result.button = answers.first
         result.callPill = pill
+        result.cardApplication = CallUI.cardApplication(audioLabels)
     }
     return result
 }

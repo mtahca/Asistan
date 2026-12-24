@@ -45,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var answeredCard = false
     var closingCard: String?
     var connectionDeadline: Date?
+    var appleInputBeforeAnswer: Bool?
+    var cardApplication: String?
     var sessionWatchdog: Date?
     var stoppingDeadline: Date?
     var agent: Process?
@@ -776,7 +778,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let incoming = r.button != nil
         missing = incoming ? 0 : missing + 1
         if let deadline = connectionDeadline {
-            if sessionSource.flatMap({ callControl(for: $0) }) != nil {
+            let controlVisible = sessionSource.flatMap({ callControl(for: $0) }) != nil
+            var audioConfirmed = false
+            if !controlVisible, answeredCard, sessionSource == .apple, !incoming, Date() < deadline {
+                let activity = callActivity()
+                audioConfirmed = CallUI.confirmedAppleAudio(pressedCard: answeredCard, inputBefore: appleInputBeforeAnswer,
+                    pillVisible: activity.visible, ringing: activity.cards.contains { scanCallPill($0).ringingControls },
+                    duplex: CallAudioRoute.conferenceAudio()?.duplex == true)
+            }
+            if controlVisible || audioConfirmed {
+                if audioConfirmed { logLine("Küçülen çağrı kartı: Apple ses girişi ve çıkışı doğrulandı") }
                 wasCallActive = true
                 connectionDeadline = nil
                 CallObserver.shared.urgent = false
@@ -856,6 +867,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         callFailure = nil
         answeredCard = incoming.callPill != nil
+        cardApplication = incoming.cardApplication
         sessionSource = incoming.source
         sessionID = UUID().uuidString.lowercased()
         performancePane?.stopSample()
@@ -866,7 +878,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let sid = sessionID
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self = self, self.busy, self.sessionID == sid else { return }
+            self.appleInputBeforeAnswer = self.answeredCard ? CallAudioRoute.conferenceAudio()?.input : nil
             if self.pressAnswer(incoming) {
+                // The menu-bar card is hosted by macOS, even if the call app
+                // that applies its saved audio settings is not running.
+                if let id = incoming.cardApplication, CallSource.apple.bundleIDs.contains(id),
+                   NSRunningApplication.runningApplications(withBundleIdentifier: id).isEmpty,
+                   let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.activates = false
+                    NSWorkspace.shared.openApplication(at: url, configuration: config) { app, _ in
+                        logLine(app == nil ? "Arama uygulaması başlatılamadı" : "Arama uygulaması arka planda açıldı: " + id)
+                    }
+                }
                 self.connectionDeadline = Date().addingTimeInterval(8); logLine("Aramanın bağlanması bekleniyor")
                 CallObserver.shared.urgent = true
                 self.sendCommand(["command": "prewarm"])  // GPT-Live session opens while the call connects
@@ -1064,11 +1088,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let caller = enrichFromContacts(identity)
         let known = !caller.name.isEmpty || !caller.number.isEmpty
         logLine("Arayan bilgisi: " + (known ? (incomingCaller.name.isEmpty && incomingCaller.number.isEmpty ? "bağlanan çağrı kartından alındı" : "gelen çağrıdan alındı") : "okunamadı"))
+        // The new live-activity UI may have neither Phone nor FaceTime running.
+        // Route before the first greeting rather than waiting for three failed menu checks.
+        if source == .apple, answeredCard, routeFallback,
+           CallAudioRoute.conferenceAudio()?.duplex == true,
+           CallAudioRoute.microphoneUsers()?.contains("com.apple.avconferenced") == false {
+            let switched = CallAudioRoute.useMicrophoneAsDefaultInput()
+            logLine("Apple çağrısı için geçici sanal mikrofon seçimi: \(switched)")
+        }
+        secureCallRoute(sid: sid, source: source)
+        beginWhenRouted(sid: sid, caller: caller, attempts: answeredCard ? 15 : 0)
+    }
+
+    func beginWhenRouted(sid: String, caller: CallerInfo, attempts: Int) {
+        guard sessionID == sid, busy, !inSession, stoppingDeadline == nil else { return }
+        if answeredCard, attempts > 0,
+           CallAudioRoute.microphoneUsers()?.contains("com.apple.avconferenced") == false {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                self?.beginWhenRouted(sid: sid, caller: caller, attempts: attempts - 1)
+            }
+            return
+        }
+        if answeredCard && !CallObserver.shared.hasCallActivity() && callControl(for: .apple) == nil {
+            abortPendingCall("Ses hazırlanırken arama sona erdi."); return
+        }
         if !sendCommand(["command": "begin", "session_id": sid, "caller": ["name": caller.name, "number": caller.number, "in_contacts": caller.inContacts], "microphone": humanMicrophoneName()]) {
             abortPendingCall("Ses ajanına ulaşılamadı."); return
         }
         sessionWatchdog = Date().addingTimeInterval(310)
-        secureCallRoute(sid: sid, source: source)
         // Starting the session must itself have an acknowledgement.
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             guard let self = self, self.sessionID == sid, self.busy, !self.inSession else { return }
@@ -1079,7 +1126,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// After the call connects: make the call app use Asistan Sanal Mikrofon and confirm that it records from it.
     /// The menu choice is retried because a call app launched by the call needs a few seconds to build its menus.
     func secureCallRoute(sid: String, source: CallSource) {
-        let apps = CallAudioRoute.apps.filter { source.bundleIDs.contains($0.bundleID) }
+        let preferredApp = cardApplication
+        let apps = CallAudioRoute.apps.filter {
+            source.bundleIDs.contains($0.bundleID) && (preferredApp == nil || preferredApp == $0.bundleID)
+        }
         let fallback = routeFallback
         let preferred = getDefault(kAudioHardwarePropertyDefaultOutputDevice).map(deviceName)
         routeQueue.async { [weak self] in
@@ -1093,12 +1143,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let summary = reports.map { $0.summary }.joined(separator: "; ")
                 let usage = users.map { $0.isEmpty ? "kimse" : $0.joined(separator: ", ") } ?? "macOS bildirmedi"
                 DispatchQueue.main.async { logLine("Ses hattı denetimi \(attempt): \(summary) | Asistan Sanal Mikrofon’u kullanan: \(usage)") }
-                if let users = users, !users.isEmpty {
+                if let users = users, !users.isEmpty && (source != .apple || users.contains("com.apple.avconferenced") || users.contains(where: source.bundleIDs.contains)) {
                     DispatchQueue.main.async { logLine("Ses hattı doğrulandı" + (switched ? " (sistem mikrofonu geçici olarak Asistan Sanal Mikrofon)" : "")) }
                     return
                 }
                 // A fresh read showing Asistan Sanal Mikrofon checked is enough when macOS cannot name the recorder.
-                if reports.contains(where: { $0.plan?.inputReady == true }) {
+                if users == nil && reports.contains(where: { $0.plan?.inputReady == true }) {
                     DispatchQueue.main.async { logLine("Ses hattı menüde doğru; macOS kullanımı ayrıca doğrulayamadı") }
                     return
                 }

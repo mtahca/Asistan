@@ -37,6 +37,12 @@ enum CallUI {
     static func isCallPill(role: String, identifier: String) -> Bool {
         role == "AXMenuBarItem" && identifier == callPillID
     }
+    // The macOS card can collapse before the first connected-state poll.
+    // Neither the ringing sound nor a pre-existing audio session proves connection.
+    static func confirmedAppleAudio(pressedCard: Bool, inputBefore: Bool?, pillVisible: Bool,
+                                    ringing: Bool, duplex: Bool) -> Bool {
+        pressedCard && inputBefore == false && pillVisible && !ringing && duplex
+    }
     static func retainCall(confirmed: Bool, answeredCard: Bool, pillVisible: Bool, incoming: Bool) -> Bool {
         confirmed && answeredCard && pillVisible && !incoming
     }
@@ -45,6 +51,14 @@ enum CallUI {
     }
     static func audioPill(_ texts: [String], answerCount: Int, declineVisible: Bool) -> Bool {
         answerCount == 1 && declineVisible && audioCardLabels(texts)
+    }
+    static func cardApplication(_ texts: [String]) -> String? {
+        guard audioCardLabels(texts) else { return nil }
+        let labels = texts.map(normalized)
+        if labels.contains(where: { $0.contains("facetime") && ($0.contains("audio") || $0.contains("sesli")) }) {
+            return "com.apple.FaceTime"
+        }
+        return labels.contains(where: { $0.contains("iphone") }) ? "com.apple.mobilephone" : nil
     }
     static func audioCardLabels(_ texts: [String]) -> Bool {
         let labels = texts.map(normalized)

@@ -93,6 +93,22 @@ import Foundation
         precondition(step(true) == .pressEnd)
         precondition(hang.next(sameCall: false, ringing: false, endAvailable: true, visible: true, recording: nil) == .unsafe)
         precondition(hang.next(sameCall: true, ringing: true, endAvailable: true, visible: true, recording: nil) == .unsafe)
-        print("Arama ayırma: 82 kontrol başarılı.")
+        func appleAudio(_ pressed: Bool, _ prior: Bool?, _ visible: Bool, _ ringing: Bool, _ duplex: Bool) -> Bool {
+            CallUI.confirmedAppleAudio(pressedCard: pressed, inputBefore: prior, pillVisible: visible, ringing: ringing, duplex: duplex)
+        }
+        precondition(appleAudio(true, false, true, false, true))
+        precondition(!appleAudio(false, false, true, false, true))
+        precondition(!appleAudio(true, true, true, false, true))
+        precondition(!appleAudio(true, nil, true, false, true))
+        precondition(!appleAudio(true, false, false, false, true))
+        precondition(!appleAudio(true, false, true, true, true))
+        precondition(!appleAudio(true, false, true, false, false))
+        precondition(CallUI.cardApplication(["Deniz, FaceTime Audio"]) == "com.apple.FaceTime")
+        precondition(CallUI.cardApplication(["Deniz, FaceTime Sesli"]) == "com.apple.FaceTime")
+        precondition(CallUI.cardApplication(["Deniz, From Your iPhone"]) == "com.apple.mobilephone")
+        precondition(CallUI.cardApplication(["Deniz, FaceTime Video"]) == nil)
+        precondition(CallUI.cardApplication(["Missed FaceTime Audio"]) == nil)
+        precondition(CallUI.cardApplication(["WhatsApp Audio"]) == nil)
+        print("Arama ayırma: 95 kontrol başarılı.")
     }
 }

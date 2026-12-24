@@ -10,7 +10,7 @@ ZIP yalnızca uygulamayı içerir. API anahtarları, notlar, kişiselleştirme, 
 
 ## Normal uygulama olarak kurulum
 
-Hazır paketin macOS gereksinimi derlendiği sisteme bağlıdır. 0.9.14 (51) için hazırlanan aktarım paketi Apple Silicon ve macOS 27.3 veya üzerini gerektirir.
+Hazır paketin macOS gereksinimi derlendiği sisteme bağlıdır. 0.9.16 (53) için hazırlanan aktarım paketi Apple Silicon ve macOS 27.3 veya üzerini gerektirir.
 
 1. Asistan açıksa menü çubuğundan çıkın. ZIP’i açıp Asistan.app’i Uygulamalar klasörüne taşıyın. Önceki sürüm varsa değiştirebilirsiniz. Uygulamayı oradan açın.
 2. Menü çubuğundaki telefon simgesinden Ayarlar’ı açın. Durum ekranında “Asistan hazır” görüyorsanız mevcut kurulumunuzu kullanabilirsiniz. İlk kurulumda sol alttaki Kurulum bölümüne gidin. “Ortamı kur” düğmesine basıp kurulum günlüğünde işlemin bitmesini bekleyin. Gemini Live için yerel ses modelleri gerekmez.
