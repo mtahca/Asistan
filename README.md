@@ -1,6 +1,6 @@
-# Asistan 0.9.16
+# Asistan 0.9.17
 
-macOS menü çubuğunda çalışan yapay zekâ telefon asistanı. iPhone–Mac arama aktarımıyla gelen Telefon/FaceTime ve WhatsApp masaüstü sesli aramalarını karşılar, arayanla Türkçe konuşur ve görüşme notu çıkarır. Görüşmeyi canlı metinden izleyebilir, asistana not gönderebilir, görüşmeyi devralabilir veya sonlandırabilirsiniz. Aynı işleri **Asistan Mobile** ile iPhone'dan da yapabilirsiniz.
+macOS menü çubuğunda çalışan yapay zekâ telefon asistanı. iPhone–Mac arama aktarımıyla gelen Telefon/FaceTime ve WhatsApp masaüstü sesli aramalarını karşılar, arayanla Türkçe konuşur ve görüşme notu çıkarır. Görüşmeyi canlı metinden izleyebilir, asistana not gönderebilir, görüşmeyi devralabilir veya sonlandırabilirsiniz. Asistan Canlı 0.6.0 ile iPhone ve Apple Watch üzerinden de yanıt verebilir, talimat gönderebilir veya görüşmeyi sonlandırabilirsiniz. Görüşmeyi devralmak için Mac’i kullanın.
 
 0.8, eski Alpha (kökteki ilk uygulama) ile Beta 0.7.3'ü tek uygulamada birleştirir. Temeli Beta 0.7.3'tür; Alpha kaynakları depodan kaldırıldı.
 
@@ -47,7 +47,7 @@ Oluşan **Asistan.app** dosyasını **Uygulamalar** klasörüne taşıyıp açı
 
 ## İlk kurulum
 
-Hazır paketin macOS gereksinimi derlendiği sisteme bağlıdır. 0.9.16 (53) için hazırlanan aktarım paketi Apple Silicon ve macOS 27.3 veya üzerini gerektirir.
+Hazır paketin macOS gereksinimi derlendiği sisteme bağlıdır. 0.9.17 (54) için hazırlanan aktarım paketi Apple Silicon ve macOS 27.3 veya üzerini gerektirir.
 
 1. Asistan açıksa menü çubuğundan çıkın. ZIP’i açıp Asistan.app’i Uygulamalar klasörüne taşıyın. Önceki sürüm varsa değiştirebilirsiniz. Uygulamayı oradan açın.
 2. Menü çubuğundaki telefon simgesinden Ayarlar’ı açın. Durum ekranında “Asistan hazır” görüyorsanız mevcut kurulumunuzu kullanabilirsiniz. İlk kurulumda sol alttaki Kurulum bölümüne gidin. “Ortamı kur” düğmesine basıp kurulum günlüğünde işlemin bitmesini bekleyin. Gemini Live için yerel ses modelleri gerekmez.
@@ -117,6 +117,7 @@ Mac ekranlarını örnek verilerle denemek için `bash tests/check-ui.sh` çalı
 
 ## Sürüm geçmişi
 
+- **0.9.17 (54)** Mobil komutlarda görüşme ve istek kimliği kontrol edilir. Yanlış görüşmeye ait komutlar uygulanmaz. Mac, talimatı ses motoruna iletip iletemediğini bildirir. Mobil komutlar için iPhone ve saati birlikte 0.6.0 sürümüne güncelleyin.
 - **0.9.16 (53)** — Asistan bir Apple arama kartını yanıtladığında ilgili Telefon veya FaceTime uygulaması kapalıysa arka planda açar. İlk karşılama öncesinde sanal mikrofonun devreye girmesi için en fazla 1,5 saniye bekler.
 - **0.9.15 (52)** — Telefon ve FaceTime kartı yanıtlamadan hemen sonra küçülürse bağlantı, Apple ses servisinin yeni başlayan çift yönlü ses akışıyla da doğrulanır. Sistem mikrofonu yedeği açıksa ve servis sanal mikrofonu kullanmıyorsa uygulama karşılama öncesinde geçici olarak bu mikrofonu seçer.
 - **0.9.14 (51)** — Telefon ve FaceTime kartında ad veya numara arama türüyle aynı satırda da okunur. İlk kartta eksikse bağlantı kurulduğunda tekrar kontrol edilir. Arayan kendini tanıtmadıysa özet, ekrandan alınan bilgiyi kaynağıyla gösterir.

@@ -21,6 +21,8 @@ swiftc -module-cache-path "$TEST_BUILD/cache" app/AssistantPreferences.swift tes
 "$TEST_BUILD/preferences-tests"
 swiftc -module-cache-path "$TEST_BUILD/cache" app/MobileProtocol.swift app/FocusMonitor.swift tests/MobileFocusTests.swift -o "$TEST_BUILD/mobile-focus-tests"
 "$TEST_BUILD/mobile-focus-tests"
+swiftc -module-cache-path "$TEST_BUILD/cache" app/MobileProtocol.swift app/MobileBridge.swift tests/MobileControlTests.swift -o "$TEST_BUILD/mobile-control-tests"
+"$TEST_BUILD/mobile-control-tests"
 swiftc -module-cache-path "$TEST_BUILD/cache" app/Migration.swift app/RecentNotes.swift tests/MigrationNotesTests.swift -o "$TEST_BUILD/migration-notes-tests"
 "$TEST_BUILD/migration-notes-tests"
 swiftc -module-cache-path "$TEST_BUILD/cache" app/AnswerMode.swift tests/AnswerModeTests.swift -o "$TEST_BUILD/answer-mode-tests"

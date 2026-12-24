@@ -65,9 +65,9 @@ final class MobileClient {
 
 // All callbacks run on the main queue. Disabled by default; phones pair with the QR key.
 final class MobileBridge {
-    var onNote: ((String) -> Void)?
-    var onEnd: (() -> Void)?
-    var onAnswer: (() -> Void)?
+    var onNote: ((String) -> Bool)?
+    var onEnd: (() -> Bool)?
+    var onAnswer: (() -> Bool)?
     var onPause: ((Bool) -> Void)?
     var onChanged: (() -> Void)?
     private let defaults: UserDefaults
@@ -78,6 +78,9 @@ final class MobileBridge {
     private var listener: NWListener?
     private var quickNotes: [String] = []
     private var history: [[String: Any]] = []
+    private var summaryID: String?
+    private var summaryTime: TimeInterval?
+    private var recentRequests: [String] = []
     private var clients: [MobileClient] = []
     private var transcript = MobileTranscript()
     private var state: [String: Any] = ["t": "state", "inSession": false, "caller": "", "status": "", "ringing": false, "ringer": "", "source": "", "paused": false, "humanCall": false]
@@ -174,15 +177,15 @@ final class MobileBridge {
     fileprivate func clientReady(_ client: MobileClient) {
         guard enabled, clients.contains(where: { $0 === client }) else { client.close(); return }
         client.context = context
-        client.send(["t": "hello", "v": LiveProtocol.version, "mac": macName, "app": appVersion, "caps": LiveProtocol.capabilities])
+        client.send(["t": "hello", "v": LiveProtocol.version, "mac": macName, "app": appVersion, "caps": LiveProtocol.capabilities + ["callID", "commandAck", "summaryEvent"]])
         client.send(state); client.send(["t": "snapshot", "lines": transcript.lines])
-        client.send(["t": "quickNotes", "items": quickNotes]); client.send(["t": "history", "items": history, "fresh": false]); onChanged?()
+        client.send(["t": "quickNotes", "items": quickNotes]); client.send(historyMessage(fresh: false)); onChanged?()
     }
     fileprivate func drop(_ client: MobileClient) {
         let before = clients.count; clients.removeAll { $0 === client }
         if before != clients.count { onChanged?() }
     }
-    fileprivate func handle(_ obj: [String: Any], from client: MobileClient) {
+    func handle(_ obj: [String: Any], from client: MobileClient) {
         guard enabled, client.ready else { return }
         guard let command = MobileCommand.parse(obj) else {
             if obj["t"] as? String == "note", client.allowCommand() { notice("Not gönderilemedi: metin boş olmamalı ve en fazla 1000 karakter olabilir.", to: client) }
@@ -198,15 +201,26 @@ final class MobileBridge {
             }
             onPause?(on); return
         }
-        guard client.allowCommand(), client.context == context, context != nil,
-              command.allowed(ringing: state["ringing"] as? Bool ?? false,
-                              inSession: state["inSession"] as? Bool ?? false, paused: paused, stopping: stopping) else {
-            notice("Komut uygulanmadı: etkin arama durumunu kontrol edin.", to: client); return
+        let request = obj["request"] as? String ?? ""
+        let target = obj["callID"] as? String ?? ""
+        func acknowledge(_ accepted: Bool) {
+            if request.isEmpty {
+                notice("Komut için Asistan Canlı 0.6.0 veya üzeri gerekli.", to: client)
+            } else {
+                client.send(["t": "ack", "request": request, "callID": target, "ok": accepted])
+            }
         }
+        guard client.allowCommand(), UUID(uuidString: request) != nil,
+              !recentRequests.contains(request), client.context == context, context == target,
+              command.allowed(ringing: state["ringing"] as? Bool ?? false,
+                              inSession: state["inSession"] as? Bool ?? false, paused: paused, stopping: stopping)
+        else { acknowledge(false); return }
+        recentRequests.append(request)
+        if recentRequests.count > 128 { recentRequests.removeFirst() }
         switch command {
-        case .answer: onAnswer?()
-        case .end: onEnd?()
-        case .note(let text): onNote?(text)
+        case .answer: acknowledge(onAnswer?() == true)
+        case .end: acknowledge(onEnd?() == true)
+        case .note(let text): acknowledge(onNote?(text) == true)
         case .ping, .pause: break
         }
     }
@@ -216,10 +230,12 @@ final class MobileBridge {
     }
     private func broadcast(_ obj: [String: Any]) { for client in clients where client.ready { client.send(obj) } }
     func setState(inSession: Bool, caller: String, startedAt: Date?, status: String, ringing: Bool, ringer: String,
-                  context: String?, paused: Bool, stopping: Bool, source: String = "", humanCall: Bool = false) {
+                  context: String?, paused: Bool, stopping: Bool, source: String = "", humanCall: Bool = false, stage: String = "idle") {
         self.context = context; self.paused = paused; self.stopping = stopping
         var next: [String: Any] = ["t": "state", "inSession": inSession, "caller": caller, "status": status, "ringing": ringing, "ringer": ringer,
                                    "source": source, "paused": paused, "humanCall": humanCall]
+        next["stage"] = stage
+        next["callID"] = context ?? ""
         if let start = startedAt { next["startedAt"] = start.timeIntervalSince1970 }
         guard !NSDictionary(dictionary: state).isEqual(to: next) || clients.contains(where: { $0.context != context }) else { return }
         state = next
@@ -230,9 +246,18 @@ final class MobileBridge {
         guard notes != quickNotes else { return }
         quickNotes = notes; broadcast(["t": "quickNotes", "items": notes])
     }
-    /// fresh: a call summary was just saved; the phone shows the newest item as the call's summary.
-    func setHistory(_ items: [[String: Any]], fresh: Bool) {
-        history = items; broadcast(["t": "history", "items": items, "fresh": fresh])
+    private func historyMessage(fresh: Bool) -> [String: Any] {
+        var message: [String: Any] = ["t": "history", "items": history, "fresh": fresh]
+        if let id = summaryID, let time = summaryTime {
+            message["summaryID"] = id
+            message["savedAt"] = time
+        }
+        return message
+    }
+    func setHistory(_ items: [[String: Any]], fresh: Bool, id: String? = nil) {
+        history = items
+        if fresh { summaryID = id; summaryTime = Date().timeIntervalSince1970 }
+        broadcast(historyMessage(fresh: fresh))
     }
     func append(kind: String, speaker: String, text: String) {
         let previousCount = transcript.lines.count

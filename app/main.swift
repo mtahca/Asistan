@@ -210,14 +210,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         buildStatusItem()
         buildPanel()
         buildLiveWindow()
-        mobile.onNote = { [weak self] text in _ = self?.deliverNote(text, fromPhone: true) }
+        mobile.onNote = { [weak self] text in self?.deliverNote(text, fromPhone: true) ?? false }
         mobile.onEnd = { [weak self] in
-            guard let self = self, self.inSession, self.stoppingDeadline == nil else { return }
+            guard let self, self.inSession, self.stoppingDeadline == nil else { return false }
             self.endSession()
+            self.updateStatus()
+            return true
         }
         mobile.onAnswer = { [weak self] in
-            guard let self = self, self.offerToken != nil, !self.dismissed else { return }
-            self.beginAnswer(manual: true)
+            guard let self, let offer = self.offerToken else { return false }
+            self.publishMobileState()
+            guard self.offerToken == offer, !self.dismissed else { return false }
+            self.beginAnswer(manual: true, expectedOffer: offer)
+            return self.busy
         }
         mobile.onPause = { [weak self] on in self?.setPaused(on) }
         mobile.onChanged = { [weak self] in self?.refreshMobileMenu(); self?.mobileSettings?.refresh() }
@@ -519,11 +524,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             offerToken = UUID().uuidString; offerIdentity = identity
             postIncomingNotification(ringer: ringer, source: r.source)
         }
+        let closing = closingCard != nil || stoppingDeadline != nil
+        let stage = closing ? "closing" : humanCallActive ? "human" : inSession ? "active"
+            : busy ? "verifying" : ringing ? "ringing" : "idle"
         mobile.setState(inSession: inSession && stoppingDeadline == nil, caller: sessionCaller,
-                        startedAt: sessionStarted, status: statusLine.title, ringing: ringing, ringer: ringing ? ringer : "",
-                        context: inSession ? sessionID : offerToken, paused: paused, stopping: stoppingDeadline != nil,
+                        startedAt: (inSession || humanCallActive) ? sessionStarted : nil, status: statusLine.title, ringing: ringing, ringer: ringing ? ringer : "",
+                        context: (busy || inSession || humanCallActive) ? sessionID : offerToken, paused: paused, stopping: closing,
                         source: (inSession || humanCallActive ? liveSource : (ringing ? r.source : nil)).map { $0 == .whatsapp ? "whatsapp" : "phone" } ?? "",
-                        humanCall: humanCallActive)
+                        humanCall: humanCallActive, stage: stage)
     }
     /// Metin dosyalarını Xcode yerine TextEdit ile açar
     func openInTextEdit(_ url: URL) {
@@ -852,7 +860,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func answerWithAssistant() { beginAnswer(manual: true) }
 
-    func beginAnswer(manual: Bool) {
+    func beginAnswer(manual: Bool, expectedOffer: String? = nil) {
         logLine("Cevaplama istendi. elle=\(manual), ajan=\(agentReady), meşgul=\(busy), duraklatıldı=\(paused)")
         if busy || closingCard != nil { return }
         manualAnswer = manual
@@ -860,6 +868,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             reportCallFailure(!agentReady ? "Ses modelleri henüz hazır değil." : (paused ? "Arama karşılama duraklatılmış." : "Asistan gerekli izinleri kullanamıyor.")); return
         }
         let incoming = scanNotifications()
+        if let expectedOffer {
+            let info = extractCaller(from: incoming.texts, source: incoming.source)
+            let name = !info.name.isEmpty ? info.name : (!info.number.isEmpty ? info.number : "Bilinmeyen arayan")
+            guard expectedOffer == offerToken, incoming.source.rawValue + "|" + name == offerIdentity else { return }
+        }
         guard incoming.button != nil else { reportCallFailure("Gelen aramanın cevaplama düğmesine şu anda ulaşılamıyor."); return }
         guard loopbackAudioReady() else { reportCallFailure("Asistan ses aygıtları hazır değil. Ses ayarlarından sürücüyü kurun; Loopback’te aynı adlı Asistan Dinleme aygıtı varsa kapatın."); return }
         guard callControl(for: .apple) == nil, callControl(for: .whatsapp) == nil else {
@@ -980,7 +993,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let path = event["path"] as? String, validNotePath(path) {
                 if !busy && (lastNotePath == nil || lastNotePath == path) { lastNotePath = path }
                 notify(kind == "summary_saved" ? "Arama özeti hazır" : "Döküm kaydedildi; özet hazırlanamadı", (path as NSString).lastPathComponent)
-                publishHistory(fresh: kind == "summary_saved")
+                publishHistory(fresh: kind == "summary_saved", id: (path as NSString).lastPathComponent)
             }
             updateStatus(); return
         }
@@ -1069,9 +1082,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         do { try handle.write(contentsOf: data + Data([10])); return true }
         catch { logLine("Ajan komutu iletilemedi"); return false }
     }
-    func publishHistory(fresh: Bool) {
+    func publishHistory(fresh: Bool, id: String? = nil) {
         if historyWindow?.window.isVisible == true { historyWindow?.reload() }
-        mobile.setHistory(RecentNotes.historyItems(in: projectDir.appendingPathComponent("notlar")), fresh: fresh)
+        mobile.setHistory(RecentNotes.historyItems(in: projectDir.appendingPathComponent("notlar")), fresh: fresh, id: id)
     }
     func quickNotesChanged() {
         mobile.setQuickNotes(QuickNotes.load()); rebuildQuickNotes()
